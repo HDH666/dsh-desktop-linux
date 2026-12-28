@@ -1,8 +1,6 @@
 """离线回归测试。只在临时目录里运行脚本副本，不需要下载上游或安装应用。"""
 import os
 from pathlib import Path
-import platform
-import shlex
 import shutil
 import subprocess
 import tempfile
@@ -19,7 +17,7 @@ class ScriptTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.upstream = self.root / "upstream"
         shutil.copytree(ROOT / "scripts", self.root / "scripts")
-        for name in ("PKGBUILD", "dsh-desktop-linux.install", "assets", "patches"):
+        for name in ("PKGBUILD", "patches"):
             (self.root / name).symlink_to(ROOT / name)
 
     def call(self, *args, success=True, **env):
@@ -42,107 +40,6 @@ class ScriptTests(unittest.TestCase):
         self.call(*command, success=False, HOME="")
         self.call("env", "-u", "HOME", *command, success=False)
         self.call(*command, NODE_OPTIONS="--invalid-option", DSH_DESKTOP_LINUX_HOME="isolated")
-
-    def test_flatten(self):
-        out = self.root / "out"
-        out.mkdir()
-        sentinel = out / ".keep"
-        sentinel.touch()
-        self.call("scripts/pkgbuild-dir.sh", out, success=False)
-        self.assertTrue(sentinel.is_file())
-        sentinel.unlink()
-        self.call("scripts/pkgbuild-dir.sh", out)
-        sentinel.touch()
-        self.call("scripts/pkgbuild-dir.sh", out)
-        self.assertTrue(sentinel.is_file())
-        self.assertEqual((out / "PKGBUILD").read_bytes(), (ROOT / "PKGBUILD").read_bytes())
-
-    def test_flatten_default_in_place(self):
-        out = self.root / "pkgbuild"
-        out.mkdir()
-        inode = out.stat().st_ino
-        (out / "PKGBUILD").write_text("touch ran-old-build\n")
-        (out / "cached.tar.gz").write_bytes(b"cache")
-        for _ in range(2):
-            self.call("scripts/pkgbuild-dir.sh")
-            self.assertEqual(out.stat().st_ino, inode)
-            self.assertFalse(list(self.root.rglob("ran-old-build")))
-            self.assertEqual((out / "PKGBUILD").read_bytes(), (ROOT / "PKGBUILD").read_bytes())
-            self.assertEqual((out / "cached.tar.gz").read_bytes(), b"cache")
-            self.assertIn("PKGBUILD", (out / ".dsh-pkgbuild-dir").read_text().splitlines())
-
-    def test_flatten_rebuild(self):
-        out = self.root / "arch build"
-        self.call("scripts/pkgbuild-dir.sh", out)
-        name, version, release = self.call(
-            "bash", "-c", 'source PKGBUILD && echo "$pkgname $pkgver $pkgrel"'
-        ).split()
-        package = f"{name}-{version}-{release}-{platform.machine()}.pkg.tar.zst"
-        remove = [package, package + ".sig", f"{name}-0.1.7rc2-1-aarch64.pkg.tar.xz",
-                  f"{name}-0.2.3alpha4-2-x86_64.pkg.tar.zst.sig"]
-        keep = [out / f"{name}-{version}.tar.gz", out / ("other-" + package),
-                out / f"{name}-tools-1.0-1-x86_64.pkg.tar.zst",
-                out / (package + ".backup"), self.root / package]
-        for filename in remove:
-            (out / filename).touch()
-        for path in keep:
-            path.write_bytes(b"keep")
-        output = self.call("scripts/pkgbuild-dir.sh", out)
-        for filename in remove:
-            self.assertFalse((out / filename).exists(), filename)
-        for path in keep:
-            self.assertEqual(path.read_bytes(), b"keep")
-        self.assertEqual(shlex.split(output.splitlines()[-1]),
-                         ["cd", str(out), "&&", "makepkg", "-si"])
-
-    def test_flatten_rejects_unsafe_paths(self):
-        alias = self.root / "alias"
-        target = self.root / "empty"
-        target.mkdir()
-        alias.symlink_to(target)
-        for path in (self.root, alias, f"{alias}/"):
-            with self.subTest(path=path):
-                self.call("scripts/pkgbuild-dir.sh", path, success=False)
-        self.assertEqual(list(target.iterdir()), [])
-
-    def test_retired_files(self):
-        patches = self.root / "patches"
-        patches.unlink()
-        patches.mkdir()
-        (patches / "keep.patch").touch()
-        for name in ("old.patch", "edited.patch", "link.patch"):
-            (patches / name).touch()
-        out = self.root / "out"
-        self.call("scripts/pkgbuild-dir.sh", out)
-        for name in ("old.patch", "edited.patch", "link.patch"):
-            (patches / name).unlink()
-        (out / "edited.patch").write_text("local")
-        (out / "link.patch").unlink()
-        (out / "link.patch").symlink_to("keep.patch")
-        (out / "mine.patch").touch()
-        (out / "old.pkg.tar.zst").touch()
-        (out / "src").mkdir()
-        self.call("scripts/pkgbuild-dir.sh", out)
-        self.assertFalse((out / "old.patch").exists())
-        self.assertFalse((out / "edited.patch").exists())
-        self.assertTrue((out / "link.patch").is_symlink())
-        for name in ("keep.patch", "mine.patch", "old.pkg.tar.zst", "src"):
-            self.assertTrue((out / name).exists())
-
-    def test_flatten_manifest_rejects_paths(self):
-        out = self.root / "pkgbuild"
-        out.mkdir()
-        marker = out / ".dsh-pkgbuild-dir"
-        marker.symlink_to("missing")
-        self.call("scripts/pkgbuild-dir.sh", success=False)
-        marker.unlink()
-        marker.write_text("../outside.patch\nnotes.txt\n")
-        outside = self.root / "outside.patch"
-        outside.touch()
-        (out / "notes.txt").touch()
-        self.call("scripts/pkgbuild-dir.sh")
-        self.assertTrue(outside.is_file())
-        self.assertTrue((out / "notes.txt").is_file())
 
     def test_check_patches_in_order(self):
         self.call("git", "init", "-q", self.upstream)
@@ -221,49 +118,38 @@ touch "$SMOKE_OUT/seen" """)
         self.assertFalse(sentinel.exists())
 
     def test_verify_modes(self):
-        arch, image, unpacked = ("x64", "x86_64", "linux-unpacked") if platform.machine() == "x86_64" else (
-            "arm64", "arm64", "linux-arm64-unpacked")
-        out = self.upstream / "apps/desktop/.desktop-build/targets" / f"linux-{arch}" / "unsigned-artifacts"
+        out = self.upstream / "apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts"
         out.mkdir(parents=True)
         version = self.call("bash", "-c", 'source PKGBUILD && echo "${_tag#dsh-v}"').strip()
-        (out / "deepseek-harness-old-linux-amd64-unsigned.deb").touch()
-        result = self.call("scripts/verify.sh", success=False)
-        self.assertIn(f"[FAIL] {unpacked}/deepseek-harness", result)
-        (out / f"deepseek-harness-{version}-linux-{image}-unsigned.AppImage").touch()
-        result = self.call("scripts/verify.sh", "--all", success=False)
-        self.assertIn("不是非空的安装包文件", result)
-        for fmt in ("AppImage", "deb", "rpm"):
-            self.assertIn(f"[FAIL] 缺少 {version} 的 {fmt}", result)
+        image = out / f"deepseek-harness-{version}-linux-arm64-unsigned.AppImage"
+        def verify():
+            return self.call("scripts/verify.sh", success=False)
+        self.assertIn("只应生成一个", verify())
+        image.touch()
+        self.assertIn("必须是非空普通文件", verify())
+        image.unlink()
+        image.symlink_to(ROOT / "PKGBUILD")
+        self.assertIn("必须是非空普通文件", verify())
+        for name in ("other.AppImage", "other.rpm", "other.deb"):
+            extra = out / name
+            extra.touch()
+            self.assertIn("只应生成一个", verify())
+            extra.unlink()
+        image.unlink()
+        (out / image.name.replace("arm64", "x86_64")).touch()
+        self.assertIn("只应生成一个", verify())
         result = self.call("scripts/verify.sh", "--dir", success=False)
-        self.assertNotIn("unsigned.AppImage", result)
-        self.assertNotIn("unsigned.deb", result)
-        self.call("scripts/verify.sh", "--dir", "--all", success=False)
+        self.assertNotIn("只应生成一个", result)
+        self.call("scripts/verify.sh", "--all", success=False)
 
-    def test_verify_package_arches(self):
-        if platform.machine() == "x86_64":
-            arch, deb_arch, rpm_arch = "x64", "amd64", "x86_64"
-        else:
-            arch, deb_arch, rpm_arch = "arm64", "arm64", "aarch64"
-        out = self.upstream / "apps/desktop/.desktop-build/targets" / f"linux-{arch}" / "unsigned-artifacts"
-        out.mkdir(parents=True)
-        version = self.call("bash", "-c", 'source PKGBUILD && echo "${_tag#dsh-v}"').strip()
-        deb = f"deepseek-harness-{version}-linux-{deb_arch}-unsigned.deb"
-        rpm = f"deepseek-harness-{version}-linux-{rpm_arch}-unsigned.rpm"
-        (out / deb).write_text("deb")
-        (out / rpm).write_text("rpm")
-        self.stub("dpkg-deb", '''[[ "$1" == "-f" && "$3" == "Architecture" ]] || exit 1
-printf '%s' "${FAKE_DEB_ARCH:-amd64}"''')
-        self.stub("rpm", '''[[ "$1" == "-qp" && "$2" == "--qf" && "$3" == "%{ARCH}" ]] || exit 1
-printf '%s' "${FAKE_RPM_ARCH:-x86_64}"''')
+    def test_build_rejects_other_targets(self):
+        self.stub("uname", 'if [[ "$1" == -s ]]; then echo Linux; else echo "$MACHINE"; fi')
         path = f"{self.root}:{os.environ['PATH']}"
-        result = self.call("scripts/verify.sh", success=False, PATH=path,
-                           FAKE_DEB_ARCH=deb_arch, FAKE_RPM_ARCH=rpm_arch)
-        self.assertIn(f"[PASS] {deb} 的 Architecture 是 {deb_arch}", result)
-        self.assertIn(f"[PASS] {rpm} 的 ARCH 是 {rpm_arch}", result)
-        result = self.call("scripts/verify.sh", success=False, PATH=path,
-                           FAKE_DEB_ARCH="x64-wrong", FAKE_RPM_ARCH="wrong")
-        self.assertIn(f"[FAIL] {deb} 的 Architecture 是 x64-wrong（期望 {deb_arch}）", result)
-        self.assertIn(f"[FAIL] {rpm} 的 ARCH 是 wrong（期望 {rpm_arch}）", result)
+        for mode in ("--deb", "--rpm", "--all", "--dir"):
+            output = self.call("scripts/build.sh", mode, success=False, PATH=path, MACHINE="aarch64")
+            self.assertIn("仅支持 --appimage", output)
+        output = self.call("scripts/build.sh", success=False, PATH=path, MACHINE="x86_64")
+        self.assertIn("需要 Linux ARM64", output)
 
 
 if __name__ == "__main__":
