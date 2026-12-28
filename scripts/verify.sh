@@ -117,7 +117,7 @@ fi
 declare -A PATCH_COVERAGE=(
   [0001]=verify [0002]=verify [0003]=verify [0004]=verify
   [0006]=verify [0007]=tests  [0008]=verify [0009]=verify
-  [0017]=verify [0021]=verify
+  [0017]=verify [0021]=verify [0022]=tests
 )
 
 echo "== 0. 补丁覆盖登记（防过期）=="

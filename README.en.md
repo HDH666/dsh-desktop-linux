@@ -43,6 +43,7 @@ pnpm --dir upstream install --frozen-lockfile
 ```
 
 Find the output in `upstream/apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/`. CI checks ELF files, glibc, native modules and the icon. It launches the extracted app under Xvfb with sandboxing and GPU acceleration disabled. Default launch settings still need testing on Kylin hardware.
+CI also mounts the AppImage to test Bubblewrap read-only mode, workspace writes and temporary directory isolation.
 
 ## License
 

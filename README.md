@@ -43,6 +43,7 @@ pnpm --dir upstream install --frozen-lockfile
 ```
 
 输出目录为 `upstream/apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/`。CI 检查 ELF、glibc、原生模块和图标，并在 Xvfb 下解包启动。该启动测试关闭了沙箱和 GPU，不能确认麒麟真机默认环境下的兼容性。
+CI 还会实际挂载 AppImage，验证 bubblewrap 只读模式、工作区写入和临时目录隔离。
 
 ## 许可
 
