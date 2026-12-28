@@ -20,23 +20,19 @@ source=("$pkgname-$pkgver.tar.gz::https://github.com/deepseek-ai/deepseek-harnes
         '0007-tests-linux-x64-supported.patch'
         '0008-desktop-host-runtime-standalone-node.patch'
         '0009-desktop-packaging-host-runtime.patch'
-        '0013-desktop-linux-tray.patch'
         '0017-desktop-host-resources-path.patch'
-        '0021-linux-omit-cli.patch'
-        'tray-linux.png')
+        '0021-linux-omit-cli.patch')
 sha256sums=('062899cf60aaff507f2ad96eabfe7366598d35a40a3f689560c45a2d03ac70ae'
             'cd64cc309604a43ea8e6738eff7edf020e2ab6733b19d3853a1bfcf61cf31f6e'
             '29b0713c0f45c5091f71aae29382c2dd2d24352034fe0b515c6c417a278724b1'
-            '25248289e5fa1e14ff75aea663517459aba159f898b78b753193a7a5b1443e05'
+            'b0fdeb8ad68f32defe0d302356aa84eb0603ee27d022d95d51daf22f9483f455'
             '9d6f4b0c701d68ff350cbe97ae7ca1b9c723338417ac813ec90b0fb014c95968'
             '6aadd274024cedee4b48824351a91601f756f002fca2ce682207609aebe1c67d'
             '3f4ac89bd73483db043906d8b8ef714388c00db7bf57ff595ec39378d5018fa0'
             'c0ebcff445713bd091bd0d60cf1cb727958c8e1f5fc09325aec48683a3f5c0f4'
             '8331ff3252a8a41f0785a9d2a88b14a64d20c63b44c9c9d7fbbaaf5157159976'
-            '1eb2d91810338e344b61c7f10d4ff00222a3c2f67793bd7da924ef4cc423616c'
             'd8fbc38fab08edb10f97fe5ea98562013036f6493c5a7e18eaa608428042b388'
-            '0ddb52d7b4c2e159ea7f53c4363a7cfac75204cc8a8b1670f08f1046bffbedba'
-            'd1153ab7bb1c61ca7f6568b4525f6c3f3c7bf9a9e29af1697f3c02da7dee5322')
+            '0ddb52d7b4c2e159ea7f53c4363a7cfac75204cc8a8b1670f08f1046bffbedba')
 
 # 这两段函数也供 scripts/select-pnpm.sh 调用，探测 pnpm 的实际执行方式。
 # 上游 package-target.ts、flock-entry.ts 和 dev.ts 会直接用 node 执行 npm_execpath。

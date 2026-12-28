@@ -222,13 +222,6 @@ check_upstream_dual_route_and_tarball() {
     esac
   done < "$pkg_stream"
 
-  local -a asset_pairs=()
-  if ! python3 -B "$ROOT/scripts/check_static.py" assets > "$WORK_DIR/assets"; then
-    bad "无法解析 scripts/apply-patches.sh 中的 ASSETS"
-    return
-  fi
-  mapfile -t asset_pairs < "$WORK_DIR/assets"
-
   local w="$WORK_DIR/upstream"
   mkdir -p "$w"
 
@@ -309,17 +302,6 @@ check_upstream_dual_route_and_tarball() {
       if (( gnu_patch_ok )); then
         ok "路线 2（patch -Np1）按 PKGBUILD 顺序应用全部 ${#pkg_patches[@]} 个补丁成功"
       fi
-
-      local entry asset_src asset_dst
-      for entry in "${asset_pairs[@]}"; do
-        asset_src="${entry%%:*}"
-        asset_dst="${entry#*:}"
-        if ! install -Dm644 "$ROOT/$asset_src" "$w/tree-git/$asset_dst" \
-          || ! install -Dm644 "$ROOT/$asset_src" "$w/tree-patch/$asset_dst"; then
-          bad "无法放置资产 $asset_src → $asset_dst"
-          return
-        fi
-      done
 
       if (( git_apply_ok && gnu_patch_ok )); then
         local diff_file="$w/routes.diff"

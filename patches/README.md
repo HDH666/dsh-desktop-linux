@@ -34,7 +34,7 @@ hunk 一起带进来。
 |---|---|---|
 | `0001-desktop-target-model-add-linux-x64.patch` | `desktop-build-paths.{mjs,d.mts}`、`apps/desktop-publisher/src/desktop-auto-update-environment.{mjs,d.mts}`、`apps/desktop-publisher/src/desktop-publish-targets.ts`、`apps/desktop/scripts/desktop-publication-summary.ts`、`retain-desktop-ci.ts` | 上游 0.3.0 已原生支持 `linux-x64`；本补丁只补 `linux-arm64`：target 白名单/联合类型、publisher 的 payload 文件名与发布资格、publication summary 的安装包后缀，以及 `retain-desktop-ci.ts` 中 `route.target` 与保留清单 `target` 的类型收窄（`linux-arm64` 是本地构建目标，不走上游发布路由）。不再新增 `desktopElectronExecutablePath()`——上游的 `preparedElectronExecutable()` 已覆盖 Linux |
 | `0002-package-target-add-linux-x64.patch` | `package-target.ts`、`desktop-upload-plan.ts` | 打包目标表与上传计划只补 `linux-arm64`；宿主守卫改为「宿主架构 == 目标架构」（上游的 Linux 守卫写死 x64；交叉构建在 prepare 阶段即需执行目标平台的 Electron / Node / Python，必须原生构建） |
-| `0003-electron-builder-linux-configuration.patch` | electron-builder 配置、类型与测试 | Linux 关闭 asar 供独立 Node 读取目录，保留原有 icon-macos.svg 应用图标。使用上游默认 AppImage 目标。 |
+| `0003-electron-builder-linux-configuration.patch` | electron-builder 配置、类型与测试 | Linux 关闭 asar 供独立 Node 读取目录，沿用官方 Linux 的 icon-windows.png 和 AppImage 目标。 |
 | `0004-prepare-target-electron-distribution.patch` | `prepare-dsh.ts`、`prepare-runtime.ts`、`runtime-file-policy.ts`、`tests/runtime-file-policy.spec.ts` | 上游已在 `prepare-runtime` 里按目标平台准备 Electron 并让 `prepareCli` 支持 Linux；本补丁把 Host 运行时（`desktopNodeRuntime`）接进 `prepare-dsh` 的打包期 pnpm/冒烟与 `prepare-runtime` 的 `versions.json.node`（Linux 记为 `primary-runtime` 的 standalone Node 版本），并让 Linux standalone Node 运行时保留 `sharp` / `@img/sharp-*` 原生包（上游原本替换为 Electron sharp，standalone Node 下无法加载） |
 | `0006-desktop-package-linux-scripts.patch` | `apps/desktop/package.json`、`scripts/client-build-environment{,.host.spec}.ts`、`packages/client/ui-brand-official/src/client/index.ts` 与其单测 | 上游已占用 `package:linux:x64` / `:local`；本补丁补 `package:linux:{x64,arm64}:unsigned` 与 `:unsigned:dir`（避开命名冲突），并保留未签名 Linux 包的官方品牌层适配（见下） |
 | `0007-tests-linux-x64-supported.patch` | `apps/desktop/tests/{desktop-build-paths,package-target}.spec.ts`、`apps/desktop-publisher/tests/desktop-auto-update-environment.spec.ts` | 上游已测试 `linux-x64`；本补丁只补 `linux-arm64` 的目标解析、打包目标与未打包目录断言 |
@@ -51,18 +51,6 @@ hunk 一起带进来。
 `0010` 已退役：上游 0.3.0 的 `electron-builder-config` 对「非 Windows 的 unsigned 构建」直接跳过策略，
 `validateDesktopPackageEnvironment` 也在 Linux unsigned 时提前返回，因此不再需要 `desktopPlatformEmbedsPolicy()`。
 编号不复用。
-
-## 让 Linux 也有托盘（0013）
-
-| 补丁 | 覆盖文件 | 内容 |
-|---|---|---|
-| `0013-desktop-linux-tray.patch` | `src/main.ts`、`src/tray.ts`、`src/background-notice.ts`、`scripts/electron-builder-config.mjs`、`scripts/render-tray-icon.ts`、`tests/main-startup.spec.ts`（应用菜单构建断言改取最后一个首项带 `submenu` 的调用：Linux 在 `refreshApplicationMenu()` 时顺带重建托盘菜单，`lastCall` 会落在托盘菜单上） | 托盘的创建条件从只认 `win32` 放宽到 `win32 \|\| linux`；Linux 的托盘图是 `resources/tray-linux.png`（单张 PNG，托盘宿主自己缩放到面板；**用应用图标自身的留白，不做 Windows 那 20% 放大**，见「注意」）；首次关窗的一次性提示同样覆盖 Linux —— 它的文案本来就是「可在系统托盘中重新打开窗口」，在 Linux 上这句话只有有了托盘才成立；渲染器除 ICO 之外也输出那张 PNG；electron-builder 的 Linux `extraResources` 把它带进产物的 `resources/` |
-托盘 PNG 是二进制，`patches/` 装不下：makepkg 用的是 GNU patch，它不支持 git 的二进制补丁。
-所以这张图作为普通本地 `source` 走，仓库里存在 `assets/tray-linux.png`，由两条路径各自放进
-`apps/desktop/resources/`：PKGBUILD 的 `prepare()`（`makepkg` 路线）和 `scripts/apply-patches.sh`
-（CI 与本地 `build.sh` 路线）。刷新它 = 在 `apps/desktop` 里跑 `pnpm run render:tray-icon`，
-再把输出的 `resources/tray-linux.png` 拷进 `assets/`（图和 Windows 托盘同源，都是
-`resources/icon-windows.svg`）。
 
 ## 让插件市场认得宿主版本（0017）
 

@@ -8,7 +8,6 @@ on:
       - '.github/workflows/build.yml'
       - 'patches/*.patch'
       - 'PKGBUILD'
-      - 'assets/**'
       - 'scripts/**'
 
 permissions:
@@ -36,6 +35,7 @@ jobs:
         run: |
           test "$(uname -m)" = aarch64
           ./scripts/fetch-upstream.sh
+          ./scripts/check-static.sh
           echo "DSH_DESKTOP_LINUX_HOME=$RUNNER_TEMP/dsh-desktop-test" >> "$GITHUB_ENV"
       - name: 解析 pnpm 版本
         id: pnpm
@@ -54,7 +54,10 @@ jobs:
 
       # 必须在 pnpm install 之前：补丁改的就是 apps/desktop 里要被安装/构建的东西。
       - name: 打补丁
-        run: ./scripts/apply-patches.sh
+        run: |
+          ./scripts/apply-patches.sh
+          git -C upstream diff --exit-code -- apps/desktop/src/{linux-caption,preload-caption,preload-welcome,welcome-window,tray,linux-tray}.ts
+          test -z "$(git -C upstream diff -G 'dismissLinuxWindow|hasLinuxTrayHost|backgroundNotice|linuxCloseAllowed' -- apps/desktop/src/main.ts)"
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile

@@ -117,8 +117,7 @@ fi
 declare -A PATCH_COVERAGE=(
   [0001]=verify [0002]=verify [0003]=verify [0004]=verify
   [0006]=verify [0007]=tests  [0008]=verify [0009]=verify
-  [0013]=verify [0017]=verify
-  [0021]=verify
+  [0017]=verify [0021]=verify
 )
 
 echo "== 0. 补丁覆盖登记（防过期）=="
@@ -204,7 +203,11 @@ if [[ -f "$UNPACKED/deepseek-harness" && -x "$UNPACKED/deepseek-harness" ]]; the
   else
     bad "runtime/bin/node 缺失或不可执行——0008 的 shim 没被打进产物"
   fi
-  verify_tray_icon
+  if cmp -s "$UNPACKED/resources/icon.png" "$UPSTREAM/apps/desktop/resources/icon-windows.png"; then
+    ok "应用和托盘共用官方 Linux 图标"
+  else
+    bad "resources/icon.png 缺失或与官方 Linux 图标不一致"
+  fi
   cli_dir="$UNPACKED/resources/runtime/cli"
   if [[ -e "$cli_dir" || -L "$cli_dir" ]]; then
     bad "Linux 产物意外包含 CLI 启动器或管理工具（0021）"

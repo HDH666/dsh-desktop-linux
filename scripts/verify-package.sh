@@ -18,27 +18,6 @@ verify_layout() {
   fi
 }
 
-verify_tray_icon() {
-  local tray_png tray_dims
-  # 托盘图：补丁 0013 让 Linux 的托盘指向 resources/tray-linux.png，由 electron-builder 的
-  # Linux extraResources 带进来；它不在补丁里（二进制），所以最可能在这里漏掉。
-  tray_png="$UNPACKED/resources/tray-linux.png"
-  if [[ -f "$tray_png" ]]; then
-    tray_dims="$("$NODE" -e '
-      const b = require("node:fs").readFileSync(process.argv[1])
-      const png = b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-      process.stdout.write(png ? `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}` : "not-png")
-    ' "$tray_png" 2>/dev/null)"
-    if [[ "$tray_dims" == "64x64" ]]; then
-      ok "resources/tray-linux.png 在场且是 64x64 PNG"
-    else
-      bad "resources/tray-linux.png 内容不符：$tray_dims"
-    fi
-  else
-    bad "resources/tray-linux.png 缺失（Linux 托盘会拿到空图标）"
-  fi
-}
-
 verify_manifests() {
   # 策略通道是 Windows/macOS 专有的，Linux 产物里不该出现这个字段（上游 0.3.0 起
   # electron-builder 配置对非 Windows 的 unsigned 构建已直接跳过策略）。
