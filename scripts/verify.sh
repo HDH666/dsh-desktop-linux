@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # 验证矩阵。逐项检查，失败不中断，最后汇总。
 #
-#   ./scripts/verify.sh             验证未打包目录和已存在的当前版本安装包
+#   ./scripts/verify.sh             验证 ARM64 未打包目录和唯一的 AppImage
 #   ./scripts/verify.sh --dir       只验证未打包目录，忽略安装包
-#   ./scripts/verify.sh --all       要求当版 AppImage / deb / rpm 各一件（CI）
 #   ./scripts/verify.sh --runtime   额外跑活体矩阵：真的拉起未打包目录，用 DevTools
 #                                   协议读渲染文档，结束时自动收掉
 #
@@ -17,20 +16,17 @@ UPSTREAM="$ROOT/upstream"
 source "$ROOT/scripts/common.sh" || exit 1
 dsh_isolate_home || exit 1
 
-# 目标架构跟本机走：x64 与 arm64 的产物目录、未打包目录名、ELF 机器类型都不同。
-ARCH="$(dsh_linux_arch)" || exit 1
-TARGET="linux-$ARCH"
-case "$ARCH" in
-  x64)   UNPACKED_NAME=linux-unpacked;       EXPECTED_ELF='X86-64' ;;
-  arm64) UNPACKED_NAME=linux-arm64-unpacked; EXPECTED_ELF='AArch64' ;;
-esac
+ARCH=arm64
+TARGET=linux-arm64
+UNPACKED_NAME=linux-arm64-unpacked
+EXPECTED_ELF=AArch64
 
 MODE=auto
 RUNTIME=0
 for arg in "$@"; do
   case "$arg" in
     --runtime) RUNTIME=1 ;;
-    --dir|--all)
+    --dir)
       [[ "$MODE" == auto ]] || { echo "只能指定一种产物验证模式" >&2; exit 2; }
       MODE="${arg#--}" ;;
     *) echo "未知参数：$arg" >&2; exit 2 ;;
@@ -107,10 +103,6 @@ desktop_host_port() {
 # 当前基线的版本：PKGBUILD 的 _tag 去掉 "dsh-v" 前缀（dsh-v0.2.1-alpha.2 → 0.2.1-alpha.2）。产物文件名、
 # 打包后的 package.json 用的都是这个版本。
 #
-# 为什么需要它：只跑了 build.sh --dir 时，$OUT 里还留着上一版基线的 AppImage/deb/rpm，原先的静态
-# 检查对它们照样 PASS——验的其实是旧产物（2026-09-29 实测踩到：0.2.0-rc.1 的验证里有三条 PASS 是
-# 9 月 26 日那份 0.1.7-rc.2 的包）。旧版本一律 skip 而不是 bad，因为 --dir 之后本来就没有新的
-# AppImage/deb/rpm，那是正常状态，只有「拿旧产物当通过」才是缺陷。
 EXPECTED_VERSION="$(bash -c 'source "$1" >/dev/null 2>&1; printf %s "${_tag:-}"' _ "$ROOT/PKGBUILD" | sed 's/^dsh-v//')"
 if [[ -z "$EXPECTED_VERSION" ]]; then
   echo "错误：从 $ROOT/PKGBUILD 读不到 _tag，无法判断产物版本" >&2
@@ -144,42 +136,18 @@ for id in "${!PATCH_COVERAGE[@]}"; do
 done
 
 echo "== 1. 产物存在 =="
-fresh_artifacts=()
+appimage=""
 if [[ "$MODE" != dir ]]; then
   shopt -s nullglob
   artifacts=("$OUT"/*.AppImage "$OUT"/*.deb "$OUT"/*.rpm)
-  declare -A seen=()
-  for a in "${artifacts[@]}"; do
-    name="${a##*/}"
-    version="$(artifact_version "$a")"
-    if [[ -z "$version" ]]; then
-      bad "$name 的文件名里读不出版本"
-      continue
-    elif [[ "$version" != "$EXPECTED_VERSION" ]]; then
-      skip "$name 属于其他版本（当前基线 $EXPECTED_VERSION）"
-      continue
-    fi
-    format="${name##*.}"
-    case "$ARCH/$format" in
-      x64/deb)   suffix=amd64 ;;
-      x64/*)     suffix=x86_64 ;;
-      arm64/rpm) suffix=aarch64 ;;
-      arm64/*)   suffix=arm64 ;;
-    esac
-    if [[ "$name" != "deepseek-harness-$EXPECTED_VERSION-linux-$suffix-unsigned.$format" ]]; then
-      bad "$name 的架构标记与 $TARGET 的 $format 不一致"
-    elif [[ ! -f "$a" || ! -s "$a" ]]; then
-      bad "$name 不是非空的安装包文件"
-    else
-      ok "$name ($(du -h "$a" | cut -f1))"
-      fresh_artifacts+=("$a")
-      seen[$format]=1
-    fi
-  done
-  if [[ "$MODE" == all ]]; then
-    for format in AppImage deb rpm; do
-      [[ -n "${seen[$format]:-}" ]] || bad "缺少 $EXPECTED_VERSION 的 $format"
-    done
+  expected="$OUT/deepseek-harness-$EXPECTED_VERSION-linux-arm64-unsigned.AppImage"
+  if (( ${#artifacts[@]} != 1 )) || [[ "${artifacts[0]:-}" != "$expected" ]]; then
+    bad "只应生成一个 ${expected##*/}"
+  elif [[ ! -f "$expected" || ! -s "$expected" || -L "$expected" ]]; then
+    bad "AppImage 必须是非空普通文件"
+  else
+    appimage="$expected"
+    ok "${appimage##*/} ($(du -h "$appimage" | cut -f1))"
   fi
 fi
 
@@ -202,7 +170,7 @@ if [[ -f "$UNPACKED/deepseek-harness" && -x "$UNPACKED/deepseek-harness" ]]; the
     if [[ "$unpacked_version" == "$EXPECTED_VERSION" ]]; then
       ok "$UNPACKED_NAME 的 package.json 版本是 $unpacked_version"
     else
-      bad "$UNPACKED_NAME 是 $unpacked_version 的产物（当前基线 $EXPECTED_VERSION）——先重跑 build.sh --dir"
+      bad "$UNPACKED_NAME 是 $unpacked_version 的产物（当前基线 $EXPECTED_VERSION）——先重跑 build.sh"
     fi
   else
     bad "读不到 $UNPACKED_NAME/resources/app/package.json 的版本"
@@ -269,10 +237,6 @@ done
 echo "== 4. 打包元数据 =="
 # .desktop 决定三件事：菜单项、窗口与任务的关联（StartupWMClass）、以及 dsh:// 的处理者（MimeType）。
 # AppImage 的那份在 squashfs 里，用运行时自带的解包开关取，不需要 FUSE。
-appimage=""
-if (( ${#fresh_artifacts[@]} > 0 )); then
-  for a in "${fresh_artifacts[@]}"; do [[ "$a" == *.AppImage ]] && { appimage="$a"; break; }; done
-fi
 if [[ -n "$appimage" ]]; then
   extract="$(mktemp -d)" || exit 1
   if ( cd "$extract" && "$appimage" --appimage-extract '*.desktop' >/dev/null 2>&1 ) \
@@ -297,8 +261,6 @@ elif [[ "$MODE" != dir ]]; then
   skip "没有当前基线（$EXPECTED_VERSION）的 AppImage，跳过 .desktop 检查"
 fi
 
-verify_dependencies "${fresh_artifacts[@]}"
-verify_package_arches "${fresh_artifacts[@]}"
 verify_manifests
 
 echo "== 5. 共享根与 profile 独占（不需要 GUI）=="

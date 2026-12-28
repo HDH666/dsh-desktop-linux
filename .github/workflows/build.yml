@@ -4,12 +4,18 @@ on:
   workflow_dispatch:
   push:
     branches: [build/arm64-appimage]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'patches/*.patch'
+      - 'PKGBUILD'
+      - 'assets/**'
+      - 'scripts/**'
 
 permissions:
   contents: read
 
 concurrency:
-  group: appimage-${{ github.ref }}
+  group: arm64-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -60,14 +66,8 @@ jobs:
       - name: 校验产物并生成摘要
         run: |
           ./scripts/verify.sh
-          source ./PKGBUILD
           cd "$OUT"
-          shopt -s nullglob
-          files=(*.AppImage *.deb *.rpm)
-          test "${#files[@]}" = 1
-          test "${files[0]}" = "deepseek-harness-${_tag#dsh-v}-linux-arm64-unsigned.AppImage"
-          test -s "${files[0]}" && test ! -L "${files[0]}" || exit 1
-          sha256sum "${files[0]}" > SHA256SUMS
+          sha256sum -- *.AppImage > SHA256SUMS
 
       - name: 装启动冒烟依赖
         run: |

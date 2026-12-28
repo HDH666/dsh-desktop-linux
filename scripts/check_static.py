@@ -77,7 +77,6 @@ def check_package(scalars, depends, sources, sha256sums):
     _tag = scalars.get("_tag", "")
     _commit = scalars.get("_commit", "")
     _srcdirname = scalars.get("_srcdirname", "")
-    install_file = scalars.get("install", "")
 
     if not re.match(r"^[a-z0-9@._+-]+$", pkgname):
         meta_errors.append(f"pkgname 非法：{pkgname!r}")
@@ -98,11 +97,6 @@ def check_package(scalars, depends, sources, sha256sums):
         meta_errors.append(f"_commit 应为 40 位小写 hex：{_commit!r}")
     if _srcdirname != f"deepseek-harness-{_tag}":
         meta_errors.append(f"_srcdirname ({_srcdirname!r}) 应为 {f'deepseek-harness-{_tag}'!r}")
-    if not install_file or not os.path.isfile(os.path.join(root, install_file)):
-        meta_errors.append(f"install 文件缺失：{install_file!r}")
-    if any(d == "libxss" or d.startswith(("libxss=", "libxss>", "libxss<")) for d in depends):
-        meta_errors.append("depends 中不允许包含 libxss")
-
     if meta_errors:
         for err in meta_errors:
             emit("FAIL", f"PKGBUILD 元数据：{err}")

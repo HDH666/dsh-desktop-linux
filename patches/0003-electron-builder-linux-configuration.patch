@@ -22,6 +22,15 @@ diff --git a/apps/desktop/scripts/electron-builder-config.mjs b/apps/desktop/scr
      electronDist: buildPaths.electron,
      electronFuses: { runAsNode: true },
      beforeBuild: async () => {
+@@ -268,7 +269,7 @@ export function createElectronBuilderConfig(
+       syncDesktopName: true,
+       executableName: 'deepseek-harness',
+       executableArgs: [],
+-      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
++      icon: fileURLToPath(new URL('../resources/icon-macos.svg', import.meta.url)),
+       category: 'Development',
+       target: ['AppImage'],
+     },
 diff --git a/apps/desktop/tests/installer-packaging.spec.ts b/apps/desktop/tests/installer-packaging.spec.ts
 --- a/apps/desktop/tests/installer-packaging.spec.ts
 +++ b/apps/desktop/tests/installer-packaging.spec.ts
