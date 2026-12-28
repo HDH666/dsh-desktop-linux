@@ -1,0 +1,24 @@
+name: Reproduce ARM64 workspace-write
+on:
+  push:
+    branches: [fix/appimage-workspace-write]
+    paths: [.github/workflows/reproduce.yml, scripts/test-mounted.sh]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          gh release download v0.4.0-rc.1-arm64.1 -p '*.AppImage'
+          echo "ca6f90834bf317d839555ad887a3924a7ac037a150e6b291b1ff9fbd93b9023b  $(echo *.AppImage)" | sha256sum -c -
+          chmod +x ./*.AppImage
+          sudo apt-get update -qq
+          sudo apt-get install -y bubblewrap libfuse2t64 fuse3
+          ./scripts/test-mounted.sh ./*.AppImage
+        env:
+          GH_TOKEN: ${{ github.token }}
