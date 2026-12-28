@@ -1,0 +1,16 @@
+diff --git a/packages/util/bwrap/src/index.ts b/packages/util/bwrap/src/index.ts
+index 4130df31..cef9fa58 100644
+--- a/packages/util/bwrap/src/index.ts
++++ b/packages/util/bwrap/src/index.ts
+@@ -38,6 +38,11 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
+   const args = ['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent']
+   if (policy.mode === 'workspace-write') {
+     args.push('--tmpfs', '/tmp')
++    // The private /tmp hides the AppImage's Node and runner modules.
++    // Derive only this desktop mount from the actual binary, never from APPDIR.
++    const mount = /^([/]tmp[/]\.mount_[^/]+)[/]resources[/]runtime[/]primary-runtime[/]dependencies[/]node[/]bin[/]node$/u
++      .exec(process.execPath)?.[1]
++    if (mount !== undefined) args.push('--ro-bind', mount, mount)
+     for (const root of workspaceWritableRoots(policy)) args.push('--bind', root, root)
+   }
+   return args
