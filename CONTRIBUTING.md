@@ -20,7 +20,7 @@
 
 - **先搜一下**：提交前建议先搜现有 issue，避免重复。
 - **带上环境**：请尽量写清发行版与版本、桌面环境（X11 / Wayland）、包格式
-  （AppImage / deb / rpm / Arch）、产物版本，以及能复现的最短步骤。
+  （ARM64 AppImage）、产物版本，以及能复现的最短步骤。
 - **上游本身的缺陷请报给上游**：上游目前不收外部 PR、issue 也关着，只能走
   [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions)。
   本仓库只处理移植层的问题（打包、Linux 平台适配）。
@@ -55,25 +55,23 @@
 ```sh
 ./scripts/check-static.sh            # 轻量静态检查（不需构建；加 --with-upstream 同时校验上游补丁与源码包）
 ./scripts/fetch-upstream.sh          # 取上游（默认用 PKGBUILD 里的 _tag）
-./scripts/apply-patches.sh           # 打补丁 + 把托盘 PNG 放进源码树
-pnpm install --frozen-lockfile       # 在 upstream/ 里跑
-./scripts/build.sh --all             # AppImage + deb + rpm
-./scripts/verify.sh --all --runtime  # 当版三种格式 + 活体矩阵
+./scripts/apply-patches.sh           # 应用补丁
+pnpm --dir upstream install --frozen-lockfile
+./scripts/build.sh                   # ARM64 AppImage
+./scripts/verify.sh --runtime        # 单包校验和桌面测试
 ```
 
 - **数据目录是隔离的**：用 `DSH_DESKTOP_LINUX_HOME`（默认 `/tmp/dsh-desktop-test`）。
   脚本**刻意不继承** `DSH_HOME`：DSH 会话会把它指向你真实的 `~/.dsh`。
 - **结束应用**请用 `pkill -f '[d]eepseek-harness$'`；`pkill -x deepseek-harness` 打不中
   （进程名被截成 `deepseek-harnes`）。
-- **依赖**：打 rpm 的机器要有 `rpmbuild`；跑 AppImage 要有 `libfuse.so.2`。
-  deb 不需要额外工具。
+- **依赖**：使用 Linux ARM64 原生构建环境，见 [README](README.md)。
 - **改了上游源码行为，建议把对应的上游 spec 一起改掉，就改在同一个补丁里。** 补丁全部应用
   之后，上游自己的桌面单测应该是零失败；如果它红了，可以先看看是不是这次改行为时漏掉了
   对应的 spec。
 - **想跑这套单测**，在 `upstream/` 里用 **pnpm 11** 执行
   `pnpm exec vitest run apps/desktop/tests apps/desktop-host/tests`（避免用旧版或系统里自带的 `@pnpm/exe` 遮住）。
-  跑之前把代理环境变量摘掉，否则连 `127.0.0.1` 也会走代理、多出几个失败。更细的说明在
-  [patches/README.md](patches/README.md) 的「注意」里。`scripts/` 与 CI 都不跑它，需要时
+  跑之前把代理环境变量摘掉，否则连 `127.0.0.1` 也会走代理、多出几个失败。`scripts/` 与 CI 都不跑它，需要时
   手动跑一次即可。
 
 ## 合并方式
