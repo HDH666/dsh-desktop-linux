@@ -99,10 +99,9 @@ read_pkgbuild_stream() {
   bash -c '
     set -euo pipefail
     source "$1" >/dev/null 2>&1
-    printf "pkgname\t%s\0pkgver\t%s\0pkgrel\t%s\0_tag\t%s\0_commit\t%s\0_srcdirname\t%s\0install\t%s\0" \
-      "${pkgname:-}" "${pkgver:-}" "${pkgrel:-}" "${_tag:-}" "${_commit:-}" "${_srcdirname:-}" "${install:-}"
+    printf "pkgname\t%s\0pkgver\t%s\0pkgrel\t%s\0_tag\t%s\0_commit\t%s\0_srcdirname\t%s\0" \
+      "${pkgname:-}" "${pkgver:-}" "${pkgrel:-}" "${_tag:-}" "${_commit:-}" "${_srcdirname:-}"
     printf "_pnpm_version\t%s\0" "${_pnpm_version:-}"
-    for x in "${depends[@]-}"; do printf "depends\t%s\0" "$x"; done
     for x in "${source[@]-}"; do printf "source\t%s\0" "$x"; done
     for x in "${sha256sums[@]-}"; do printf "sha256sums\t%s\0" "$x"; done
   ' _ "$ROOT/PKGBUILD"
@@ -112,7 +111,7 @@ check_shell_and_shellcheck() {
   echo "== 1. Shell 语法、权限与 ShellCheck =="
   shopt -s nullglob
   local scripts=("$ROOT"/scripts/*.sh)
-  local targets=("$ROOT/PKGBUILD" "$ROOT/dsh-desktop-linux.install" "${scripts[@]}")
+  local targets=("$ROOT/PKGBUILD" "${scripts[@]}")
   local f rel err_out syntax_bad=0 perm_bad=0 shebang_bad=0
 
   if (( ${#scripts[@]} == 0 )); then
@@ -191,65 +190,6 @@ check_offline_python() {
   consume_report "$report_file"
 }
 
-check_pkgbuild_dir_dry_run() {
-  echo "== 6. pkgbuild-dir.sh 摊平演练 =="
-  local dry="$WORK_DIR/pkgbuild-dry"
-  local pkg_out
-  if ! pkg_out="$("$ROOT/scripts/pkgbuild-dir.sh" "$dry" 2>&1)"; then
-    bad "scripts/pkgbuild-dir.sh 执行失败：${pkg_out//$'\n'/ | }"
-    return
-  fi
-
-  local dry_err=0 count=0
-  if ! cmp -s "$ROOT/PKGBUILD" "$dry/PKGBUILD"; then
-    bad "摊平目录中的 PKGBUILD 与仓库根不一致"
-    dry_err=1
-  fi
-
-  local pkg_stream="$WORK_DIR/pkgbuild-dry.nul"
-  read_pkgbuild_stream > "$pkg_stream"
-  local tag val pkg_install=""
-  local -a local_sources=()
-  while IFS= read -r -d '' entry; do
-    tag="${entry%%$'\t'*}"
-    val="${entry#*$'\t'}"
-    case "$tag" in
-      install) pkg_install="$val" ;;
-      source)
-        if [[ "$val" != *'://'* && "$val" != *'::'* ]]; then
-          local_sources+=("$val")
-        fi
-        ;;
-    esac
-  done < "$pkg_stream"
-
-  if [[ -n "$pkg_install" ]]; then
-    if [[ ! -f "$dry/$pkg_install" ]] || ! cmp -s "$ROOT/$pkg_install" "$dry/$pkg_install"; then
-      bad "摊平目录中缺失或不一致的 install 脚本：$pkg_install"
-      dry_err=1
-    fi
-  fi
-
-  local s src_orig
-  for s in "${local_sources[@]}"; do
-    if [[ "$s" == *.patch ]]; then
-      src_orig="$ROOT/patches/$s"
-    else
-      src_orig="$ROOT/assets/$s"
-    fi
-    if [[ ! -f "$dry/$s" ]] || ! cmp -s "$src_orig" "$dry/$s"; then
-      bad "摊平目录中缺失或不一致的本地 source：$s"
-      dry_err=1
-    else
-      count=$((count + 1))
-    fi
-  done
-
-  if (( ! dry_err )); then
-    ok "pkgbuild-dir.sh 摊平完整且与源文件逐字节一致（PKGBUILD + $pkg_install + $count 项本地 source）"
-  fi
-}
-
 check_upstream_dual_route_and_tarball() {
   echo "== 7. 上游基线双路线试打与远端源码包校验 =="
   local pkg_stream="$WORK_DIR/upstream-pkg.nul"
@@ -281,13 +221,6 @@ check_upstream_dual_route_and_tarball() {
         ;;
     esac
   done < "$pkg_stream"
-
-  local -a asset_pairs=()
-  if ! python3 -B "$ROOT/scripts/check_static.py" assets > "$WORK_DIR/assets"; then
-    bad "无法解析 scripts/apply-patches.sh 中的 ASSETS"
-    return
-  fi
-  mapfile -t asset_pairs < "$WORK_DIR/assets"
 
   local w="$WORK_DIR/upstream"
   mkdir -p "$w"
@@ -370,17 +303,6 @@ check_upstream_dual_route_and_tarball() {
         ok "路线 2（patch -Np1）按 PKGBUILD 顺序应用全部 ${#pkg_patches[@]} 个补丁成功"
       fi
 
-      local entry asset_src asset_dst
-      for entry in "${asset_pairs[@]}"; do
-        asset_src="${entry%%:*}"
-        asset_dst="${entry#*:}"
-        if ! install -Dm644 "$ROOT/$asset_src" "$w/tree-git/$asset_dst" \
-          || ! install -Dm644 "$ROOT/$asset_src" "$w/tree-patch/$asset_dst"; then
-          bad "无法放置资产 $asset_src → $asset_dst"
-          return
-        fi
-      done
-
       if (( git_apply_ok && gnu_patch_ok )); then
         local diff_file="$w/routes.diff"
         if diff -ru --exclude=.git --exclude='*.orig' "$w/tree-git" "$w/tree-patch" > "$diff_file"; then
@@ -424,7 +346,6 @@ check_upstream_dual_route_and_tarball() {
 if (( RUN_OFFLINE )); then
   check_shell_and_shellcheck
   check_offline_python
-  check_pkgbuild_dir_dry_run
 fi
 
 if (( RUN_UPSTREAM )); then

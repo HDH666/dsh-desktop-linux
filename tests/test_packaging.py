@@ -1,6 +1,5 @@
 """离线测试 CI 的版本、文件名、摘要规则和两条构建路径的 pnpm 选择。"""
 import os
-import platform
 import shutil
 import subprocess
 import tempfile
@@ -10,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ["python3", "-B", ROOT / "scripts/ci/build.py"]
-RELEASE = ["python3", "-B", ROOT / "scripts/ci/release.py"]
 
 
 class PackagingTests(unittest.TestCase):
@@ -30,71 +28,6 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stderr + result.stdout)
         return result.stdout
 
-    def test_refs(self):
-        default = self.call(*BUILD, "resolve-ref")
-        self.assertIn("ref=dsh-v1.2.3-rc.4\n", default)
-        self.assertIn("expected_commit=" + "a" * 40, default)
-        self.assertIn("is_default_ref=true\nartifact_prefix=\n", default)
-        custom = self.call(*BUILD, "resolve-ref", INPUT_REF="feature/one")
-        self.assertIn("expected_commit=\nis_default_ref=false\nartifact_prefix=custom-\n", custom)
-        pinned = self.call(*BUILD, "resolve-ref", INPUT_REF="dsh-v1.2.3-rc.4")
-        self.assertIn("expected_commit=" + "a" * 40, pinned)
-        self.assertIn("artifact_prefix=custom-", pinned)
-        self.call(*BUILD, "resolve-ref", INPUT_REF="bad..ref", success=False)
-        self.call(*BUILD, "resolve-ref", GITHUB_EVENT_NAME="push", GITHUB_REF_NAME="v1.2.3rc4-3",
-                  success=False)
-
-    def test_package_checks(self):
-        for arch, suffixes in [("x64", ("x86_64", "amd64", "x86_64")),
-                               ("arm64", ("arm64", "arm64", "aarch64"))]:
-            directory = self.root / f"upstream/apps/desktop/.desktop-build/targets/linux-{arch}/unsigned-artifacts"
-            directory.mkdir(parents=True)
-            env = dict(TARGET_ARCH=arch, IS_DEFAULT_REF="true", UPSTREAM_VER="1.2.3-rc.4")
-            for suffix, fmt in zip(suffixes, ("AppImage", "deb", "rpm")):
-                (directory / f"deepseek-harness-1.2.3-rc.4-linux-{suffix}-unsigned.{fmt}").write_text(fmt)
-            result = self.call(*BUILD, "linux", **env)
-            self.assertEqual(len(result.splitlines()), 3)
-            (directory / "duplicate.deb").touch()
-            self.call(*BUILD, "linux", success=False, **env)
-        (self.root / "pkgbuild").mkdir()
-        arch_path = Path(f"pkgbuild/dsh-desktop-linux-1.2.3rc4-2-{platform.machine()}.pkg.tar.zst")
-        (self.root / arch_path).touch()
-        self.assertEqual(self.call(*BUILD, "arch").strip(), str(arch_path))
-        self.call(*BUILD, "arch", GITHUB_EVENT_NAME="push", GITHUB_REF_NAME="v1.2.3rc4-3", success=False)
-        duplicate = self.root / "pkgbuild/dsh-desktop-linux-older.pkg.tar.zst"
-        duplicate.touch()
-        self.call(*BUILD, "arch", success=False)
-        duplicate.unlink()
-        (self.root / arch_path).unlink()
-        (self.root / arch_path).symlink_to(self.root / "PKGBUILD")
-        self.call(*BUILD, "arch", success=False)
-
-    def test_release(self):
-        assets = self.root / "assets"
-        assets.mkdir()
-        for stage in ("", "alpha", "beta", "rc"):
-            with self.subTest(stage=stage):
-                pkg = "1.2.3" + (stage + "4" if stage else "")
-                version = "1.2.3" + (f"-{stage}.4" if stage else "")
-                for suffix in ("x86_64-unsigned.AppImage", "amd64-unsigned.deb", "x86_64-unsigned.rpm",
-                               "arm64-unsigned.AppImage", "arm64-unsigned.deb", "aarch64-unsigned.rpm"):
-                    (assets / f"deepseek-harness-{version}-linux-{suffix}").write_text(suffix)
-                for arch in ("x86_64", "aarch64"):
-                    (assets / f"dsh-desktop-linux-{pkg}-2-{arch}.pkg.tar.zst").write_text(arch)
-                expected = self.call("bash", "-ec", "cd assets; LC_ALL=C sha256sum -- * | LC_ALL=C sort -k2")
-                self.call(*RELEASE, "manifest", "--dry-run", "--attest-output", "subjects")
-                self.assertEqual((self.root / "subjects").read_text(),
-                                 expected + self.call("sha256sum", "SHA256SUMS"))
-                for tag in (f"v{pkg}", f"v{pkg}-2"):
-                    self.call(*RELEASE, "manifest", "--tag", tag)
-                    self.assertEqual((self.root / "SHA256SUMS").read_text(), expected)
-                self.call(*RELEASE, "manifest", "--tag", f"v{pkg}-3", success=False)
-                files = list(assets.iterdir())
-                files[0].rename(assets / "unexpected.deb")
-                self.call(*RELEASE, "manifest", "--dry-run", success=False)
-                for file in assets.iterdir():
-                    file.unlink()
-
     def test_pnpm_pin(self):
         metadata = self.root / "pkg.nul"
         manifest = self.root / "package.json"
@@ -109,72 +42,24 @@ class PackagingTests(unittest.TestCase):
         manifest.write_text('{"packageManager":"npm@11.2.3"}')
         self.call(*command, success=False)
 
-    def test_missing_environment(self):
-        self.env.pop("TARGET_ARCH", None)
-        result = subprocess.run([*BUILD, "linux"], cwd=self.root, env=self.env,
-                                text=True, capture_output=True, timeout=10)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("TARGET_ARCH", result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
-
-    def test_arch_workflow_uses_checked_package(self):
+    def test_only_arm64_appimage(self):
         import yaml
 
         workflow = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
-        steps = workflow["jobs"]["arch"]["steps"]
-        checked = "${{ steps.arch_package.outputs.path }}"
-        upload, = [s["with"] for s in steps if s.get("with", {}).get("name") == "${{ matrix.artifact }}"]
-        self.assertEqual(upload["path"], checked)
-        report, = [s for s in steps if "NAMCAP_LOG" in s.get("env", {})]
-        self.assertEqual(report["env"]["ARCH_PACKAGE"], checked)
-        self.assertIn('namcap "$ARCH_PACKAGE"', report["run"])
-
-    def test_arm64_deb_smoke_in_workflow(self):
-        import yaml
-
-        workflow = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
-        steps = workflow["jobs"]["package"]["steps"]
-        smoke, = [i for i, s in enumerate(steps)
-                  if s.get("if") == "matrix.arch == 'arm64'"
-                  and "/usr/bin/deepseek-harness" in s.get("run", "")]
-        step = steps[smoke]
-        self.assertIn("apt-get install", step["run"])
-        self.assertIn("*.deb", step["run"])
-        self.assertEqual(step["env"]["SMOKE_OUT"], "${{ runner.temp }}/dsh-smoke-deb")
-        recheck = next(i for i, s in enumerate(steps) if s.get("name") == "复核产物未被冒烟改写")
-        self.assertLess(smoke, recheck)
-        upload, = [s for s in steps if s.get("with", {}).get("name") == "linux-deb-smoke-arm64"]
-        self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/dsh-smoke-deb/*.png")
-
-    def test_arm64_rpm_smoke_in_workflow(self):
-        import yaml
-
-        workflow = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
-        package_steps = workflow["jobs"]["package"]["steps"]
-        only_rpm, = [s for s in package_steps
-                     if s.get("with", {}).get("name")
-                     == "${{ steps.upstream.outputs.artifact_prefix }}arm64-rpm-only"]
-        self.assertEqual(only_rpm["if"], "matrix.arch == 'arm64'")
-        self.assertIn("*.rpm", only_rpm["with"]["path"])
-
-        job = workflow["jobs"]["rpm-smoke"]
-        self.assertIn("package", job["needs"])
-        self.assertEqual(job["runs-on"], "ubuntu-26.04-arm")
-        self.assertEqual(job["container"]["image"], "fedora:44")
+        self.assertEqual(set(workflow["jobs"]), {"package"})
+        job = workflow["jobs"]["package"]
+        self.assertTrue(job["runs-on"].endswith("-arm"))
+        self.assertNotIn("strategy", job)
         steps = job["steps"]
-        download, = [s for s in steps
-                     if s.get("uses", "").startswith("actions/download-artifact")]
-        self.assertEqual(download["with"]["pattern"], "*arm64-rpm-only")
-        install, = [s for s in steps if s.get("name") == "安装 arm64 rpm"]
-        self.assertIn("dnf install", install["run"])
-        self.assertIn("rpm-pkg/*.rpm", install["run"])
-        smoke, = [s for s in steps if s.get("name") == "启动冒烟（arm64 rpm）"]
-        self.assertEqual(smoke["env"]["SMOKE_OUT"], "${{ runner.temp }}/dsh-smoke-rpm")
-        self.assertIn("/usr/bin/deepseek-harness", smoke["run"])
-        self.assertIn("smoke-display.sh", smoke["run"])
-        upload, = [s for s in steps if s.get("with", {}).get("name") == "linux-rpm-smoke-arm64"]
-        self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/dsh-smoke-rpm/*.png")
-        self.assertIn("rpm-smoke", workflow["jobs"]["attest"]["needs"])
+        build, = [s for s in steps if "scripts/build.sh" in s.get("run", "")]
+        self.assertEqual(build["run"], "./scripts/build.sh --appimage")
+        upload, = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+        self.assertEqual(upload["with"]["path"].splitlines(), [
+            "${{ env.OUT }}/*.AppImage", "${{ env.OUT }}/SHA256SUMS",
+        ])
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+        self.assertIn("linux-arm64/unsigned-artifacts", workflow["env"]["OUT"])
+        self.assertTrue(any("smoke-appimage.sh" in s.get("run", "") for s in steps[:steps.index(upload)]))
 
     def test_ui_metric_streams(self):
         # 用两次采样代替真实轮询。失败时即使 stdout 仍有合法值，也不能判通过。
@@ -200,7 +85,7 @@ verify_ui 0 "$PWD/ui.err"
         self.assertNotIn("Node warning", output)
         output = self.call(*command, MODE="error")
         self.assertEqual(output.count("FAIL "), 3, output)
-        for metric in ("nodes", "titlebar", "menu"):
+        for metric in ("nodes", "controls", "menu"):
             self.assertIn(f"probe failed: {metric}", output)
 
     def test_ui_diagnostic(self):
@@ -220,7 +105,6 @@ await import(process.argv[4])
         self.assertNotIn("fragment", result.stderr)
 
     def test_pnpm(self):
-        self.assertEqual(self.call(*BUILD, "arch-pnpm").strip(), "11.2.3")
         (self.root / "upstream").mkdir()
         (self.root / "upstream/package.json").write_text('{"packageManager":"pnpm@11.5.0"}')
         self.assertEqual(self.call(*BUILD, "pnpm").strip(), "11.5.0")

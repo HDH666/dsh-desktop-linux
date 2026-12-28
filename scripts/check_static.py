@@ -22,22 +22,19 @@ def emit(tag, msg):
 def read_metadata(pkg_stream_path):
     raw_items = open(pkg_stream_path, "rb").read().split(b"\0")
     scalars = {}
-    depends = []
     sources = []
     sha256sums = []
     for item in raw_items:
         if not item:
             continue
         k, v = item.decode("utf-8", errors="replace").split("\t", 1)
-        if k == "depends":
-            depends.append(v)
-        elif k == "source":
+        if k == "source":
             sources.append(v)
         elif k == "sha256sums":
             sha256sums.append(v)
         else:
             scalars[k] = v
-    return scalars, depends, sources, sha256sums
+    return scalars, sources, sha256sums
 
 
 def sha256_file(path):
@@ -48,25 +45,7 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def parse_apply_patches_assets():
-    txt = open(os.path.join(root, "scripts", "apply-patches.sh"), encoding="utf-8").read()
-    m = re.search(r"^ASSETS=\(\s*(.*?)\s*^\)", txt, re.M | re.S)
-    if not m:
-        return None
-    entries = []
-    for line in m.group(1).splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        m_entry = re.match(r"""^(['"])([^'"]+)\1$""", line)
-        if not m_entry or ":" not in m_entry.group(2):
-            return None
-        src, dst = m_entry.group(2).split(":", 1)
-        entries.append((src, dst))
-    return entries
-
-
-def check_package(scalars, depends, sources, sha256sums):
+def check_package(scalars, sources, sha256sums):
     # == 2. PKGBUILD 元数据与校验和 ==
     print("HEAD\t== 2. PKGBUILD 元数据与 source/sha256sums ==")
 
@@ -77,7 +56,6 @@ def check_package(scalars, depends, sources, sha256sums):
     _tag = scalars.get("_tag", "")
     _commit = scalars.get("_commit", "")
     _srcdirname = scalars.get("_srcdirname", "")
-    install_file = scalars.get("install", "")
 
     if not re.match(r"^[a-z0-9@._+-]+$", pkgname):
         meta_errors.append(f"pkgname 非法：{pkgname!r}")
@@ -98,11 +76,6 @@ def check_package(scalars, depends, sources, sha256sums):
         meta_errors.append(f"_commit 应为 40 位小写 hex：{_commit!r}")
     if _srcdirname != f"deepseek-harness-{_tag}":
         meta_errors.append(f"_srcdirname ({_srcdirname!r}) 应为 {f'deepseek-harness-{_tag}'!r}")
-    if not install_file or not os.path.isfile(os.path.join(root, install_file)):
-        meta_errors.append(f"install 文件缺失：{install_file!r}")
-    if any(d == "libxss" or d.startswith(("libxss=", "libxss>", "libxss<")) for d in depends):
-        meta_errors.append("depends 中不允许包含 libxss")
-
     if meta_errors:
         for err in meta_errors:
             emit("FAIL", f"PKGBUILD 元数据：{err}")
@@ -120,7 +93,6 @@ def check_package(scalars, depends, sources, sha256sums):
 
     disk_patches = sorted(os.path.basename(p) for p in glob.glob(os.path.join(root, "patches", "*.patch")))
     pkg_patches = []
-    pkg_assets = []
 
     if sources:
         s0 = sources[0]
@@ -137,8 +109,8 @@ def check_package(scalars, depends, sources, sha256sums):
                 pkg_patches.append(entry)
                 fpath = os.path.join(root, "patches", entry)
             else:
-                pkg_assets.append(entry)
-                fpath = os.path.join(root, "assets", entry)
+                src_errors.append(f"非补丁文件：{entry}")
+                continue
             if not os.path.isfile(fpath):
                 src_errors.append(f"source[{idx}] 对应本地文件缺失：{os.path.relpath(fpath, root)}")
             elif idx < len(sha256sums) and re.match(r"^[0-9a-f]{64}$", sha256sums[idx]):
@@ -154,24 +126,11 @@ def check_package(scalars, depends, sources, sha256sums):
         else:
             src_errors.append("PKGBUILD 补丁顺序与 patches/ 排序顺序不一致")
 
-    assets_entries = parse_apply_patches_assets()
-    if assets_entries is None:
-        src_errors.append("无法解析 scripts/apply-patches.sh 中的 ASSETS 数组")
-    else:
-        declared_asset_names = []
-        for src_rel, _ in assets_entries:
-            src_abs = os.path.join(root, src_rel)
-            if not os.path.isfile(src_abs):
-                src_errors.append(f"apply-patches.sh ASSETS 源文件缺失：{src_rel}")
-            declared_asset_names.append(os.path.basename(src_rel))
-        if sorted(pkg_assets) != sorted(declared_asset_names):
-            src_errors.append(f"PKGBUILD 本地资产 {pkg_assets} 与 apply-patches.sh ASSETS {declared_asset_names} 不一致")
-
     if src_errors:
         for err in src_errors:
             emit("FAIL", f"PKGBUILD source/sha256：{err}")
     else:
-        emit("PASS", f"PKGBUILD source 与 sha256sums 强一致（1 源码包 + {len(pkg_patches)} 补丁 + {len(pkg_assets)} 资产）")
+        emit("PASS", f"PKGBUILD source 与 sha256sums 强一致（1 源码包 + {len(pkg_patches)} 补丁）")
     return disk_patches
 
 
@@ -466,12 +425,11 @@ def main():
     pnpm = commands.add_parser("pnpm")
     pnpm.add_argument("metadata")
     pnpm.add_argument("manifest", type=Path)
-    commands.add_parser("assets")
     commands.add_parser("first-member").add_argument("tarball")
     args = parser.parse_args()
     if args.command == "offline":
-        scalars, depends, sources, sums = read_metadata(args.metadata)
-        patches = check_package(scalars, depends, sources, sums)
+        scalars, sources, sums = read_metadata(args.metadata)
+        patches = check_package(scalars, sources, sums)
         check_patches(patches, scalars.get("_tag", ""), scalars.get("_commit", ""))
         check_documents()
         check_workflows()
@@ -485,12 +443,6 @@ def main():
         if pinned != upstream:
             raise SystemExit(f"_pnpm_version={pinned} 与上游 packageManager=pnpm@{upstream} 不一致")
         print(f"_pnpm_version 与上游 packageManager 一致（pnpm@{pinned}）")
-    elif args.command == "assets":
-        entries = parse_apply_patches_assets()
-        if not entries:
-            raise SystemExit("ASSETS 为空或格式错误")
-        for src, dst in entries:
-            print(f"{src}:{dst}")
     else:
         with tarfile.open(args.tarball, "r|gz") as archive:
             for member in archive:

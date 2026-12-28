@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # 验证矩阵。逐项检查，失败不中断，最后汇总。
 #
-#   ./scripts/verify.sh             验证未打包目录和已存在的当前版本安装包
+#   ./scripts/verify.sh             验证 ARM64 未打包目录和唯一的 AppImage
 #   ./scripts/verify.sh --dir       只验证未打包目录，忽略安装包
-#   ./scripts/verify.sh --all       要求当版 AppImage / deb / rpm 各一件（CI）
 #   ./scripts/verify.sh --runtime   额外跑活体矩阵：真的拉起未打包目录，用 DevTools
 #                                   协议读渲染文档，结束时自动收掉
 #
@@ -17,20 +16,17 @@ UPSTREAM="$ROOT/upstream"
 source "$ROOT/scripts/common.sh" || exit 1
 dsh_isolate_home || exit 1
 
-# 目标架构跟本机走：x64 与 arm64 的产物目录、未打包目录名、ELF 机器类型都不同。
-ARCH="$(dsh_linux_arch)" || exit 1
-TARGET="linux-$ARCH"
-case "$ARCH" in
-  x64)   UNPACKED_NAME=linux-unpacked;       EXPECTED_ELF='X86-64' ;;
-  arm64) UNPACKED_NAME=linux-arm64-unpacked; EXPECTED_ELF='AArch64' ;;
-esac
+ARCH=arm64
+TARGET=linux-arm64
+UNPACKED_NAME=linux-arm64-unpacked
+EXPECTED_ELF=AArch64
 
 MODE=auto
 RUNTIME=0
 for arg in "$@"; do
   case "$arg" in
     --runtime) RUNTIME=1 ;;
-    --dir|--all)
+    --dir)
       [[ "$MODE" == auto ]] || { echo "只能指定一种产物验证模式" >&2; exit 2; }
       MODE="${arg#--}" ;;
     *) echo "未知参数：$arg" >&2; exit 2 ;;
@@ -107,10 +103,6 @@ desktop_host_port() {
 # 当前基线的版本：PKGBUILD 的 _tag 去掉 "dsh-v" 前缀（dsh-v0.2.1-alpha.2 → 0.2.1-alpha.2）。产物文件名、
 # 打包后的 package.json 用的都是这个版本。
 #
-# 为什么需要它：只跑了 build.sh --dir 时，$OUT 里还留着上一版基线的 AppImage/deb/rpm，原先的静态
-# 检查对它们照样 PASS——验的其实是旧产物（2026-09-29 实测踩到：0.2.0-rc.1 的验证里有三条 PASS 是
-# 9 月 26 日那份 0.1.7-rc.2 的包）。旧版本一律 skip 而不是 bad，因为 --dir 之后本来就没有新的
-# AppImage/deb/rpm，那是正常状态，只有「拿旧产物当通过」才是缺陷。
 EXPECTED_VERSION="$(bash -c 'source "$1" >/dev/null 2>&1; printf %s "${_tag:-}"' _ "$ROOT/PKGBUILD" | sed 's/^dsh-v//')"
 if [[ -z "$EXPECTED_VERSION" ]]; then
   echo "错误：从 $ROOT/PKGBUILD 读不到 _tag，无法判断产物版本" >&2
@@ -118,16 +110,14 @@ if [[ -z "$EXPECTED_VERSION" ]]; then
 fi
 
 # 补丁 → 由哪一层覆盖。新增补丁必须在这里登记，否则本脚本直接 FAIL ——
-# 0016/0017 落地后 verify.sh 还停在 10-09，就是没有这一步提醒它该更新。
 #   verify  = 本脚本的断言覆盖（静态或活体）
 #   tests   = 上游桌面单测（S5 跑，不在本脚本里）
 #   matrix  = 三发行版 VM 矩阵（本脚本不跑）
 #   pending = 已知欠账，尚未补断言（SKIP，不拦 CI）
 declare -A PATCH_COVERAGE=(
-  [0001]=verify [0002]=verify [0003]=verify [0004]=verify [0005]=verify
+  [0001]=verify [0002]=verify [0003]=verify [0004]=verify
   [0006]=verify [0007]=tests  [0008]=verify [0009]=verify
-  [0011]=verify [0012]=verify [0013]=verify [0016]=verify [0017]=verify
-  [0018]=matrix [0019]=matrix [0020]=verify
+  [0017]=verify [0021]=verify
 )
 
 echo "== 0. 补丁覆盖登记（防过期）=="
@@ -145,42 +135,18 @@ for id in "${!PATCH_COVERAGE[@]}"; do
 done
 
 echo "== 1. 产物存在 =="
-fresh_artifacts=()
+appimage=""
 if [[ "$MODE" != dir ]]; then
   shopt -s nullglob
   artifacts=("$OUT"/*.AppImage "$OUT"/*.deb "$OUT"/*.rpm)
-  declare -A seen=()
-  for a in "${artifacts[@]}"; do
-    name="${a##*/}"
-    version="$(artifact_version "$a")"
-    if [[ -z "$version" ]]; then
-      bad "$name 的文件名里读不出版本"
-      continue
-    elif [[ "$version" != "$EXPECTED_VERSION" ]]; then
-      skip "$name 属于其他版本（当前基线 $EXPECTED_VERSION）"
-      continue
-    fi
-    format="${name##*.}"
-    case "$ARCH/$format" in
-      x64/deb)   suffix=amd64 ;;
-      x64/*)     suffix=x86_64 ;;
-      arm64/rpm) suffix=aarch64 ;;
-      arm64/*)   suffix=arm64 ;;
-    esac
-    if [[ "$name" != "deepseek-harness-$EXPECTED_VERSION-linux-$suffix-unsigned.$format" ]]; then
-      bad "$name 的架构标记与 $TARGET 的 $format 不一致"
-    elif [[ ! -f "$a" || ! -s "$a" ]]; then
-      bad "$name 不是非空的安装包文件"
-    else
-      ok "$name ($(du -h "$a" | cut -f1))"
-      fresh_artifacts+=("$a")
-      seen[$format]=1
-    fi
-  done
-  if [[ "$MODE" == all ]]; then
-    for format in AppImage deb rpm; do
-      [[ -n "${seen[$format]:-}" ]] || bad "缺少 $EXPECTED_VERSION 的 $format"
-    done
+  expected="$OUT/deepseek-harness-$EXPECTED_VERSION-linux-arm64-unsigned.AppImage"
+  if (( ${#artifacts[@]} != 1 )) || [[ "${artifacts[0]:-}" != "$expected" ]]; then
+    bad "只应生成一个 ${expected##*/}"
+  elif [[ ! -f "$expected" || ! -s "$expected" || -L "$expected" ]]; then
+    bad "AppImage 必须是非空普通文件"
+  else
+    appimage="$expected"
+    ok "${appimage##*/} ($(du -h "$appimage" | cut -f1))"
   fi
 fi
 
@@ -203,7 +169,7 @@ if [[ -f "$UNPACKED/deepseek-harness" && -x "$UNPACKED/deepseek-harness" ]]; the
     if [[ "$unpacked_version" == "$EXPECTED_VERSION" ]]; then
       ok "$UNPACKED_NAME 的 package.json 版本是 $unpacked_version"
     else
-      bad "$UNPACKED_NAME 是 $unpacked_version 的产物（当前基线 $EXPECTED_VERSION）——先重跑 build.sh --dir"
+      bad "$UNPACKED_NAME 是 $unpacked_version 的产物（当前基线 $EXPECTED_VERSION）——先重跑 build.sh"
     fi
   else
     bad "读不到 $UNPACKED_NAME/resources/app/package.json 的版本"
@@ -237,47 +203,16 @@ if [[ -f "$UNPACKED/deepseek-harness" && -x "$UNPACKED/deepseek-harness" ]]; the
   else
     bad "runtime/bin/node 缺失或不可执行——0008 的 shim 没被打进产物"
   fi
-  verify_tray_icon
-  # 0020：内置 dsh 启动脚本与命令管理 worker（不附带 Windows PowerShell 脚本），以及经多层带空格软链直呼。
-  cli_bin="$UNPACKED/resources/runtime/cli/bin/dsh"
-  cli_mgr="$UNPACKED/resources/runtime/cli/command-manager.js"
-  if [[ -x "$cli_bin" ]]; then
-    ok "resources/runtime/cli/bin/dsh 存在且可执行"
-    cli_probe="$(mktemp -d '/tmp/dsh cli probe XXXXXX')" || exit 1
-    ln -s "$cli_bin" "$cli_probe/link-1"
-    ln -s "$cli_probe/link-1" "$cli_probe/dsh"
-    cli_ver="$(env -u ELECTRON_RUN_AS_NODE DSH_HOME="$cli_probe/home" "$cli_probe/dsh" --version 2>/dev/null || true)"
-    rm -rf "$cli_probe"
-    if [[ "$cli_ver" == "$EXPECTED_VERSION" ]]; then
-      ok "多层软链调用 runtime/cli/bin/dsh --version 返回 $cli_ver"
-    else
-      bad "多层软链调用 runtime/cli/bin/dsh --version 失败（期望：$EXPECTED_VERSION，实际：${cli_ver:-空}）"
-    fi
+  if cmp -s "$UNPACKED/resources/icon.png" "$UPSTREAM/apps/desktop/resources/icon-windows.png"; then
+    ok "应用和托盘共用官方 Linux 图标"
   else
-    bad "resources/runtime/cli/bin/dsh 缺失或不可执行（0020）"
+    bad "resources/icon.png 缺失或与官方 Linux 图标不一致"
   fi
-  if [[ -f "$cli_mgr" ]]; then
-    ok "resources/runtime/cli/command-manager.js 存在"
-    if [[ -x "$PRIMARY_NODE" ]]; then
-      mgr_out="$("$PRIMARY_NODE" "$cli_mgr" inspect 2>/dev/null || true)"
-      if [[ -n "$NODE" ]] && "$NODE" -e '
-        const data = JSON.parse(process.argv[1])
-        process.exit(data.ok === true && data.state?.destination === "/usr/local/bin/dsh" ? 0 : 1)
-      ' "$mgr_out" 2>/dev/null; then
-        ok "command-manager.js inspect 返回合法 JSON 且目标为 /usr/local/bin/dsh"
-      else
-        bad "command-manager.js inspect 输出异常：${mgr_out:-空}"
-      fi
-    else
-      skip "没有 $PRIMARY_NODE，跳过 command-manager.js inspect 断言"
-    fi
+  cli_dir="$UNPACKED/resources/runtime/cli"
+  if [[ -e "$cli_dir" || -L "$cli_dir" ]]; then
+    bad "Linux 产物意外包含 CLI 启动器或管理工具（0021）"
   else
-    bad "resources/runtime/cli/command-manager.js 缺失（0020）"
-  fi
-  if [[ ! -e "$UNPACKED/resources/runtime/cli/command-path.ps1" ]]; then
-    ok "Linux 产物不包含 Windows 的 command-path.ps1"
-  else
-    bad "Linux 产物意外带入了 command-path.ps1"
+    ok "Linux 产物未附带独立 CLI"
   fi
 else
   bad "$UNPACKED_NAME/deepseek-harness 缺失或不可执行"
@@ -305,10 +240,6 @@ done
 echo "== 4. 打包元数据 =="
 # .desktop 决定三件事：菜单项、窗口与任务的关联（StartupWMClass）、以及 dsh:// 的处理者（MimeType）。
 # AppImage 的那份在 squashfs 里，用运行时自带的解包开关取，不需要 FUSE。
-appimage=""
-if (( ${#fresh_artifacts[@]} > 0 )); then
-  for a in "${fresh_artifacts[@]}"; do [[ "$a" == *.AppImage ]] && { appimage="$a"; break; }; done
-fi
 if [[ -n "$appimage" ]]; then
   extract="$(mktemp -d)" || exit 1
   if ( cd "$extract" && "$appimage" --appimage-extract '*.desktop' >/dev/null 2>&1 ) \
@@ -333,8 +264,6 @@ elif [[ "$MODE" != dir ]]; then
   skip "没有当前基线（$EXPECTED_VERSION）的 AppImage，跳过 .desktop 检查"
 fi
 
-verify_dependencies "${fresh_artifacts[@]}"
-verify_package_arches "${fresh_artifacts[@]}"
 verify_manifests
 
 echo "== 5. 共享根与 profile 独占（不需要 GUI）=="

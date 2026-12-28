@@ -1,0 +1,71 @@
+diff --git a/apps/desktop/scripts/prepare-runtime.ts b/apps/desktop/scripts/prepare-runtime.ts
+index ca6fc083..beb2630f 100644
+--- a/apps/desktop/scripts/prepare-runtime.ts
++++ b/apps/desktop/scripts/prepare-runtime.ts
+@@ -39,4 +39,5 @@ function prepareCli({ platform, arch }: DesktopTarget): void {
+   cpSync(join(import.meta.dirname, 'node-bin'), join(RUNTIME_ROOT, 'bin'), { recursive: true })
+   chmodSync(join(RUNTIME_ROOT, 'bin', 'node'), 0o755)
++  if (platform === 'linux') return
+   const cli = join(RUNTIME_ROOT, 'cli')
+   prepareDesktopCli(cli, platform)
+diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
+index 5d5d267f..f8626e95 100644
+--- a/apps/desktop/src/main.ts
++++ b/apps/desktop/src/main.ts
+@@ -1348,5 +1348,4 @@ async function main(): Promise<void> {
+     { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
+     ...process.platform === 'darwin' || process.platform === 'win32'
+-      || (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE && process.getuid?.() !== 0)
+       ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],
+     { type: 'separator' },
+diff --git a/apps/desktop/tests/main-startup.spec.ts b/apps/desktop/tests/main-startup.spec.ts
+index 9834dd9c..7c46c539 100644
+--- a/apps/desktop/tests/main-startup.spec.ts
++++ b/apps/desktop/tests/main-startup.spec.ts
+@@ -905,5 +905,5 @@ describe('desktop main startup', () => {
+   })
+
+-  it('offers command management in a packaged AppImage for a regular user', async () => {
++  it('omits command management in a packaged AppImage for a regular user', async () => {
+     vi.stubGlobal('process', { ...process, platform: 'linux', getuid: () => 1000,
+       env: { ...process.env, APPIMAGE: '/tmp/dsh.AppImage' } })
+@@ -911,5 +911,5 @@ describe('desktop main startup', () => {
+     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['en'])
+     await readyForUpdate()
+-    expect(applicationMenuItems().some(item => item.label === en.cliCommandMenu)).toBe(true)
++    expect(applicationMenuItems().some(item => item.label === en.cliCommandMenu)).toBe(false)
+   })
+
+diff --git a/apps/desktop/tests/runtime-preparation.spec.ts b/apps/desktop/tests/runtime-preparation.spec.ts
+index f7332ec2..11516d17 100644
+--- a/apps/desktop/tests/runtime-preparation.spec.ts
++++ b/apps/desktop/tests/runtime-preparation.spec.ts
+@@ -10,5 +10,5 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+ const state = vi.hoisted(() => ({
+   root: '',
+-  target: 'mac-arm64' as 'mac-arm64' | 'mac-x64' | 'win-x64' | 'win-arm64' | 'linux-x64',
++  target: 'mac-arm64' as 'mac-arm64' | 'mac-x64' | 'win-x64' | 'win-arm64' | 'linux-x64' | 'linux-arm64',
+   pnpm: '11.7.0' as string | undefined,
+   failure: undefined as 'electron' | 'primary' | 'cli' | undefined,
+@@ -77,5 +77,5 @@ afterEach(async () => {
+ })
+
+-it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64'] as const)('prepares %s with one pnpm distribution and its CLI resources', async (target) => {
++it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64', 'linux-arm64'] as const)('prepares %s with one pnpm distribution and platform-specific resources', async (target) => {
+   state.target = target
+   const { platform, arch } = desktopTargetPlatform(target)
+@@ -88,7 +88,11 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64'] as const)(
+   expect(existsSync(join(runtime, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'))).toBe(true)
+   expect(existsSync(join(runtime, 'bin', 'node'))).toBe(true)
+-  expect(existsSync(join(runtime, 'cli', 'bin', windows ? 'dsh.cmd' : 'dsh'))).toBe(true)
+-  expect(readFileSync(join(runtime, 'cli', 'command-manager.js'), 'utf8')).toBe('command manager fixture')
+-  expect(existsSync(join(runtime, 'cli', 'command-path.ps1'))).toBe(true)
++  if (platform === 'linux') {
++    expect(existsSync(join(runtime, 'cli'))).toBe(false)
++  } else {
++    expect(existsSync(join(runtime, 'cli', 'bin', windows ? 'dsh.cmd' : 'dsh'))).toBe(true)
++    expect(readFileSync(join(runtime, 'cli', 'command-manager.js'), 'utf8')).toBe('command manager fixture')
++    expect(existsSync(join(runtime, 'cli', 'command-path.ps1'))).toBe(true)
++  }
+   expect(JSON.parse(readFileSync(join(runtime, 'versions.json'), 'utf8'))).toEqual({
+     schemaVersion: 1, node: '24.18.1', pnpm: '11.7.0',
