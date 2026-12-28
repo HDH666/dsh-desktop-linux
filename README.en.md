@@ -7,24 +7,8 @@ Ports the **packaging pipeline** of the official
 (the Electron application in `apps/desktop`) to Linux, producing
 AppImage / deb / rpm / Arch packages.
 
-Upstream currently ships x64 AppImage packaging; this project adds
-deb / rpm / Arch, arm64, and the Linux desktop experience (tray, frameless mode,
-glass mode, and the CLI command menu).
-
-<p align="center">
-  <img src="docs/screenshot.png" alt="The DeepSeek Harness desktop interface in normal mode (KDE)"><br>
-  <small>Normal mode (KDE Plasma)</small>
-</p>
-
-<p align="center">
-  <img src="docs/screenshot-frameless.png" alt="The DeepSeek Harness desktop interface in frameless mode (KDE)"><br>
-  <small>Frameless mode (KDE Plasma, <code>DSH_DESKTOP_FRAMELESS=1</code>)</small>
-</p>
-
-<p align="center">
-  <img src="docs/screenshot-glass.png" alt="The DeepSeek Harness desktop interface in glass mode (Hyprland)"><br>
-  <small>Glass mode (Hyprland, <code>DSH_DESKTOP_GLASS=1 DSH_DESKTOP_GLASS_TINT=75</code>)</small>
-</p>
+This fork keeps the upstream Linux window controls and tray integration from the packaging project.
+It omits the standalone CLI and its installation menu. The desktop Host still uses its bundled Node runtime.
 
 ## What this project produces
 
@@ -36,7 +20,7 @@ What this project ships is **the official Electron application itself**:
 
 ## Install
 
-Download the AppImage, deb, rpm and Arch packages from [Releases](https://github.com/ffyfox/dsh-desktop-linux/releases).
+Build this fork from source using the instructions below.
 
 | Distribution | Format | How |
 |---|---|---|
@@ -54,43 +38,13 @@ Closing the main window **hides it to the background** by default (the Host and 
 - **Restore the window**: "Open" in the tray menu, or launch the application again (a second launch only focuses the running instance).
 - **Quit completely**: "Quit" in the tray menu, `Application` → `Exit` in the menu bar, or `Ctrl+Q`.
 
-### Frameless mode
-
-Start the application with this variable to drop window-manager decorations and keep only the window control buttons:
-
-```bash
-DSH_DESKTOP_FRAMELESS=1 deepseek-harness
-```
-
-The window then resembles the official Windows desktop app:
-
-- The system title bar is removed, and the top in-page strip handles dragging and double-click maximize / restore; the style, count, and placement of the window control buttons follow the system GTK theme and decoration layout.
-- **Exclusive with glass mode**: when both variables are `1`, frameless wins and glass mode turns itself off.
-
-### Glass mode
-
-To get a frosted-glass sidebar (or unblurred translucency), start the application with an environment variable:
-
-```bash
-DSH_DESKTOP_GLASS=1 deepseek-harness
-```
-
-The window then resembles the official macOS desktop app:
-
-- The native menu bar auto-hides and appears on `Alt`.
-- Sidebar fill defaults to 40% in the light theme and 50% in the dark theme; override with `DSH_DESKTOP_GLASS_TINT=0..100` (raise it when background content makes text hard to read).
-- **Actual appearance depends on the compositor**: Hyprland, niri, and similar compositors support background blur; KDE and GNOME still draw a system title bar and only render translucency without blur — this mode generally looks best under **titlebar-less** tiling window managers.
-
-> [!TIP]
-> To enable either mode by default when launching from a desktop icon or app launcher, write the variables to `~/.config/environment.d/dsh-desktop.conf` (takes effect after logging back in), or copy `/usr/share/applications/deepseek-harness.desktop` to `~/.local/share/applications/` and prepend `env VAR=1` before `Exec=`.
-
 ## Building from source
 
 Requirements: Node 24.22.3+ / 26.13.1+ (**not your distro's own Node** — see below), **pnpm 11**, and git.
 Building the rpm additionally needs `rpmbuild` on the system.
 
 ```bash
-git clone https://github.com/ffyfox/dsh-desktop-linux
+git clone https://github.com/HDH666/dsh-desktop-linux
 cd dsh-desktop-linux
 
 ./scripts/fetch-upstream.sh                   # fetch upstream sources (defaults to the tag pinned in PKGBUILD)
@@ -151,8 +105,7 @@ For patch numbering, responsibilities, and low-level details, see [patches/READM
 
 ## Validation status
 
-The table below is updated with testing and feedback — if you run into an adaptation
-problem, please open an [issue](https://github.com/ffyfox/dsh-desktop-linux/issues).
+These results describe the original packaging project. This fork still needs runtime testing.
 
 | Environment | Status |
 |---|---|

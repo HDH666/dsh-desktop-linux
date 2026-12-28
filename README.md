@@ -6,22 +6,7 @@
 （`apps/desktop` 的 Electron 应用）的**打包流水线**移植到 Linux，产出
 AppImage / deb / rpm / Arch 包。
 
-上游目前自带 x64 AppImage 打包；本项目补齐 deb/rpm/Arch、arm64 与 Linux 桌面体验（托盘、无边框模式、玻璃模式、CLI 命令菜单）。
-
-<p align="center">
-  <img src="docs/screenshot.png" alt="DeepSeek Harness 桌面端普通模式界面（KDE）"><br>
-  <small>普通模式（KDE Plasma）</small>
-</p>
-
-<p align="center">
-  <img src="docs/screenshot-frameless.png" alt="DeepSeek Harness 桌面端无边框模式界面（KDE）"><br>
-  <small>无边框模式（KDE Plasma，<code>DSH_DESKTOP_FRAMELESS=1</code>）</small>
-</p>
-
-<p align="center">
-  <img src="docs/screenshot-glass.png" alt="DeepSeek Harness 桌面端玻璃模式界面（Hyprland）"><br>
-  <small>玻璃模式（Hyprland，<code>DSH_DESKTOP_GLASS=1 DSH_DESKTOP_GLASS_TINT=75</code>）</small>
-</p>
+这个 Fork 沿用官方 Linux 的窗口控件，保留打包项目的托盘适配。桌面包不提供独立 CLI 和命令安装菜单，桌面后端仍使用随包 Node 运行时。
 
 ## 项目产物
 
@@ -33,7 +18,7 @@ AppImage / deb / rpm / Arch 包。
 
 ## 安装
 
-可从 [Releases](https://github.com/ffyfox/dsh-desktop-linux/releases) 下载 AppImage / deb / rpm / Arch 包。
+请按下方说明从本 Fork 的源码构建安装包。
 
 | 发行版 | 格式 | 安装方式 |
 |---|---|---|
@@ -51,43 +36,13 @@ AppImage / deb / rpm / Arch 包。
 - **找回窗口**：托盘菜单「打开」，或再次启动应用（第二次启动只会聚焦已有实例）。
 - **完全退出**：托盘菜单「退出」、菜单栏「应用」→「退出」、或 `Ctrl+Q`。
 
-### 无边框模式
-
-想让窗口去掉系统装饰、只保留窗口控制按钮，加环境变量启动：
-
-```bash
-DSH_DESKTOP_FRAMELESS=1 deepseek-harness
-```
-
-开启后窗口样式近似官方 Windows 桌面端：
-
-- 去掉系统标题栏，改由页面内顶部区域负责拖拽移动与双击最大化 / 还原；窗口控制按钮的样式、数量与位置跟随系统 GTK 主题及装饰布局。
-- **与玻璃模式互斥**：两个变量同时设为 `1` 时，无边框优先，玻璃模式自动关闭。
-
-### 玻璃模式
-
-想让侧栏呈现毛玻璃效果（或无模糊半透明效果），加环境变量启动：
-
-```bash
-DSH_DESKTOP_GLASS=1 deepseek-harness
-```
-
-开启后窗口样式近似官方 macOS 桌面端：
-
-- 原生菜单栏自动隐藏，按 `Alt` 唤出。
-- 侧栏浓度默认浅色 40%、深色 50%，可通过 `DSH_DESKTOP_GLASS_TINT=0..100` 调整，文字受背景干扰时可调高。
-- **实际观感取决于合成器**：Hyprland、niri 等支持背景模糊；KDE 与 GNOME 仍带系统标题栏且仅呈半透明、无模糊——此模式在**无系统标题栏**的平铺窗口管理器下可能观感更佳。
-
-> [!TIP]
-> 若希望通过桌面图标或启动器启动时默认开启上述模式，可将环境变量写入 `~/.config/environment.d/dsh-desktop.conf`（注销重登后生效），或将 `/usr/share/applications/deepseek-harness.desktop` 复制到 `~/.local/share/applications/` 并在 `Exec=` 前加 `env 变量=值`。
-
 ## 从源码构建
 
 依赖：Node 24.22.3+ / 26.13.1+（**别用发行版自己打的 Node**，见下）、**pnpm 11**、git。
 打 rpm 还需要系统有 `rpmbuild`。
 
 ```bash
-git clone https://github.com/ffyfox/dsh-desktop-linux
+git clone https://github.com/HDH666/dsh-desktop-linux
 cd dsh-desktop-linux
 
 ./scripts/fetch-upstream.sh                   # 拉上游源码（默认用 PKGBUILD 里钉的 tag）
@@ -146,8 +101,7 @@ cd pkgbuild && makepkg -si
 
 ## 验证状态
 
-下表随测试和反馈更新——如果发现适配问题，欢迎在
-[Issues](https://github.com/ffyfox/dsh-desktop-linux/issues) 提出。
+以下记录来自原打包项目。本 Fork 的运行情况仍需实测。
 
 | 环境 | 状态 |
 |---|---|

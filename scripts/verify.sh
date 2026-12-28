@@ -118,7 +118,6 @@ if [[ -z "$EXPECTED_VERSION" ]]; then
 fi
 
 # 补丁 → 由哪一层覆盖。新增补丁必须在这里登记，否则本脚本直接 FAIL ——
-# 0016/0017 落地后 verify.sh 还停在 10-09，就是没有这一步提醒它该更新。
 #   verify  = 本脚本的断言覆盖（静态或活体）
 #   tests   = 上游桌面单测（S5 跑，不在本脚本里）
 #   matrix  = 三发行版 VM 矩阵（本脚本不跑）
@@ -126,8 +125,8 @@ fi
 declare -A PATCH_COVERAGE=(
   [0001]=verify [0002]=verify [0003]=verify [0004]=verify [0005]=verify
   [0006]=verify [0007]=tests  [0008]=verify [0009]=verify
-  [0011]=verify [0012]=verify [0013]=verify [0016]=verify [0017]=verify
-  [0018]=matrix [0019]=matrix [0020]=verify
+  [0011]=verify [0012]=verify [0013]=verify [0017]=verify
+  [0021]=verify
 )
 
 echo "== 0. 补丁覆盖登记（防过期）=="
@@ -238,46 +237,11 @@ if [[ -f "$UNPACKED/deepseek-harness" && -x "$UNPACKED/deepseek-harness" ]]; the
     bad "runtime/bin/node 缺失或不可执行——0008 的 shim 没被打进产物"
   fi
   verify_tray_icon
-  # 0020：内置 dsh 启动脚本与命令管理 worker（不附带 Windows PowerShell 脚本），以及经多层带空格软链直呼。
-  cli_bin="$UNPACKED/resources/runtime/cli/bin/dsh"
-  cli_mgr="$UNPACKED/resources/runtime/cli/command-manager.js"
-  if [[ -x "$cli_bin" ]]; then
-    ok "resources/runtime/cli/bin/dsh 存在且可执行"
-    cli_probe="$(mktemp -d '/tmp/dsh cli probe XXXXXX')" || exit 1
-    ln -s "$cli_bin" "$cli_probe/link-1"
-    ln -s "$cli_probe/link-1" "$cli_probe/dsh"
-    cli_ver="$(env -u ELECTRON_RUN_AS_NODE DSH_HOME="$cli_probe/home" "$cli_probe/dsh" --version 2>/dev/null || true)"
-    rm -rf "$cli_probe"
-    if [[ "$cli_ver" == "$EXPECTED_VERSION" ]]; then
-      ok "多层软链调用 runtime/cli/bin/dsh --version 返回 $cli_ver"
-    else
-      bad "多层软链调用 runtime/cli/bin/dsh --version 失败（期望：$EXPECTED_VERSION，实际：${cli_ver:-空}）"
-    fi
+  cli_dir="$UNPACKED/resources/runtime/cli"
+  if [[ -e "$cli_dir" || -L "$cli_dir" ]]; then
+    bad "Linux 产物意外包含 CLI 启动器或管理工具（0021）"
   else
-    bad "resources/runtime/cli/bin/dsh 缺失或不可执行（0020）"
-  fi
-  if [[ -f "$cli_mgr" ]]; then
-    ok "resources/runtime/cli/command-manager.js 存在"
-    if [[ -x "$PRIMARY_NODE" ]]; then
-      mgr_out="$("$PRIMARY_NODE" "$cli_mgr" inspect 2>/dev/null || true)"
-      if [[ -n "$NODE" ]] && "$NODE" -e '
-        const data = JSON.parse(process.argv[1])
-        process.exit(data.ok === true && data.state?.destination === "/usr/local/bin/dsh" ? 0 : 1)
-      ' "$mgr_out" 2>/dev/null; then
-        ok "command-manager.js inspect 返回合法 JSON 且目标为 /usr/local/bin/dsh"
-      else
-        bad "command-manager.js inspect 输出异常：${mgr_out:-空}"
-      fi
-    else
-      skip "没有 $PRIMARY_NODE，跳过 command-manager.js inspect 断言"
-    fi
-  else
-    bad "resources/runtime/cli/command-manager.js 缺失（0020）"
-  fi
-  if [[ ! -e "$UNPACKED/resources/runtime/cli/command-path.ps1" ]]; then
-    ok "Linux 产物不包含 Windows 的 command-path.ps1"
-  else
-    bad "Linux 产物意外带入了 command-path.ps1"
+    ok "Linux 产物未附带独立 CLI"
   fi
 else
   bad "$UNPACKED_NAME/deepseek-harness 缺失或不可执行"

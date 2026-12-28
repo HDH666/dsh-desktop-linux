@@ -2,7 +2,7 @@
 const [port, probe] = process.argv.slice(2)
 const expressions = {
   nodes: 'document.querySelectorAll("*").length',
-  titlebar: 'document.documentElement.hasAttribute("data-windows-titlebar")',
+  controls: 'Boolean(document.querySelector("[data-window-controls]")?.shadowRoot?.querySelector("button"))',
   menu: 'Boolean(document.querySelector("[data-windows-menu]"))',
 }
 if (!(probe in expressions)) throw new Error('未知的 UI 检查项')

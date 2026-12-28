@@ -99,11 +99,8 @@ source=("$pkgname-$pkgver.tar.gz::https://github.com/deepseek-ai/deepseek-harnes
         '0011-desktop-linux-package-metadata.patch'
         '0012-desktop-build-commit-release-archive.patch'
         '0013-desktop-linux-tray.patch'
-        '0016-desktop-linux-caption.patch'
         '0017-desktop-host-resources-path.patch'
-        '0018-desktop-linux-glass-mode.patch'
-        '0019-desktop-linux-frameless.patch'
-        '0020-desktop-linux-cli-command.patch'
+        '0021-linux-omit-cli.patch'
         # 补丁系列是文本 diff，装不下托盘 PNG —— GNU patch（makepkg 与 PKGBUILD 都用它）
         # 不支持 git 的二进制补丁。所以这张图作为普通本地 source 平铺过来，由 prepare() 放进源码树。
         'tray-linux.png')
@@ -120,11 +117,8 @@ sha256sums=('062899cf60aaff507f2ad96eabfe7366598d35a40a3f689560c45a2d03ac70ae'
             'a3ff4a524a4ebe28551797bd36dab7b7139516e668462f054e616e8a521e3e8f'
             '344ea3db1a2b8c36041dc4d732945524fe7b9953bed272985a00971e9ebb63c6'
             '1eb2d91810338e344b61c7f10d4ff00222a3c2f67793bd7da924ef4cc423616c'
-            '198c86b68beac9fc5820720a8139b6888051f107283cbbf2746e3824bd9a3ac5'
             'd8fbc38fab08edb10f97fe5ea98562013036f6493c5a7e18eaa608428042b388'
-            'b96dd7a7a01245af727246d99cb68ca9f2976c9ebedbe58807bc238eb352b35f'
-            'dbbd438333feb66f911747618ff55901243743e11b9e16380f41276bccb4bd19'
-            'a59627ea5a3ecec9305f862c9fcaca6d6a10c998b9f1b9e77d0f944e7ffa155e'
+            '0ddb52d7b4c2e159ea7f53c4363a7cfac75204cc8a8b1670f08f1046bffbedba'
             'd1153ab7bb1c61ca7f6568b4525f6c3f3c7bf9a9e29af1697f3c02da7dee5322')
 
 # 这两段函数也供 scripts/select-pnpm.sh 调用，摊平后的 PKGBUILD 仍可独立构建。
@@ -171,7 +165,7 @@ prepare() {
   cd "$srcdir"
 
   # makepkg 只在成功后才清 $srcdir。失败重跑时它会重新解包源码包，把补丁改过的文件恢复
-  # 原状，却留下补丁新增的文件（如 0011 / 0018 / 0019 / 0020 的新文件）—— 于是后续补丁
+  # 原状，却留下补丁新增的文件（如 0011 的新文件）—— 于是后续补丁
   # 变成「一半已应用」，正向反向都打不上。直接从源码包重建工作树，prepare() 就可以反复执行。
   rm -rf "$_srcdirname"
   bsdtar -xf "$srcdir/$pkgname-$pkgver.tar.gz" -C "$srcdir"

@@ -200,7 +200,7 @@ verify_ui 0 "$PWD/ui.err"
         self.assertNotIn("Node warning", output)
         output = self.call(*command, MODE="error")
         self.assertEqual(output.count("FAIL "), 3, output)
-        for metric in ("nodes", "titlebar", "menu"):
+        for metric in ("nodes", "controls", "menu"):
             self.assertIn(f"probe failed: {metric}", output)
 
     def test_ui_diagnostic(self):
