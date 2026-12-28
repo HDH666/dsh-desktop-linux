@@ -1,78 +1,36 @@
-name: build-linux
+name: ARM64 AppImage
 
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: '上游 ref（分支或 tag）；留空按 PKGBUILD 的 _tag 跑完整构建与溯源签发，填值仅跑试验性 package 构建'
-        required: false
-        default: ''
   push:
-    tags: ['v*']
+    branches: [build/arm64-appimage]
 
 permissions:
   contents: read
-  # 构建与冒烟 job 均只持只读权限；id-token: write 与 attestations: write 仅授予最后的独立 attest job。
 
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: appimage-${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  # 与上游自己的 CI 对齐（upstream/.github/workflows/ci.yml 的 PRIMARY_NODE_VERSION: '^24.22.3'）。
-  # 仓库 engines 是 "^24.22.3 || >=26.13.1"，
-  # 所以 CI 钉到 ^24.22.3，与上游自己 CI 的 PRIMARY_NODE_VERSION 同一条线。
   NODE_VERSION: '^24.22.3'
-  # 上游 CI 设这个，避免构建期跑到的 dsh 运行时往生产遥测端点上报。这是第三方重打包仓库，
-  # 更不该往上游的遥测里灌数据。
   DSH_TELEMETRY_DISABLED: '1'
+  OUT: upstream/apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts
 
 jobs:
   package:
-    # 两个架构各跑一条完整流水线：arm64 必须原生构建，prepare 阶段会真的执行目标
-    # Electron/Node/Python，交叉构建会失败或产出不可用的包。
-    name: linux-${{ matrix.arch }}
-    runs-on: ${{ matrix.runs-on }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runs-on: ubuntu-26.04
-          - arch: arm64
-            runs-on: ubuntu-26.04-arm
-    # 整条流水线（build:official / release:pack / prepare:*）才是耗时大头，多打一种格式只多
-    # 一次 fpm/AppImage 打包。所以这里一次跑完三种格式，而不是按格式拆成多个 job 各跑一遍
-    # 全流水线（那是 3 倍时间）。
-    timeout-minutes: 180
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # patches/ 里每个 diff 都是相对 PKGBUILD 里 _tag 那个 commit 的，所以默认 ref 必须取
-      # _tag，不能取上游默认分支 master——对着 master 打补丁会直接失败。_tag 是唯一的基线
-      # 事实来源，这里读它而不是再写死一遍。
-      - name: 解析上游 ref
-        id: upstream
-        env:
-          INPUT_REF: ${{ github.event.inputs.ref }}
-        run: python3 -B scripts/ci/build.py resolve-ref >> "$GITHUB_OUTPUT"
-
-      - name: 拉上游
-        env:
-          UPSTREAM_REF: ${{ steps.upstream.outputs.ref }}
-          EXPECTED_COMMIT: ${{ steps.upstream.outputs.expected_commit }}
+      - name: 核对架构并获取锁定的官方源码
         run: |
-          if [[ -n "$EXPECTED_COMMIT" ]]; then
-            ./scripts/fetch-upstream.sh --commit "$EXPECTED_COMMIT" "$UPSTREAM_REF"
-          else
-            ./scripts/fetch-upstream.sh "$UPSTREAM_REF"
-          fi
-
-      # 本仓库根目录没有 package.json，pnpm/action-setup 没法自己去读 packageManager，
-      # 所以从上游检出里取。写死 pnpm 版本正是这次要修的 bug：写死的 9 会在
-      # pnpm install --frozen-lockfile 直接撞 ERR_PNPM_LOCKFILE_CONFIG_MISMATCH。
+          test "$(uname -m)" = aarch64
+          ./scripts/fetch-upstream.sh
+          echo "DSH_DESKTOP_LINUX_HOME=$RUNNER_TEMP/dsh-desktop-test" >> "$GITHUB_ENV"
       - name: 解析 pnpm 版本
         id: pnpm
         run: |
@@ -96,43 +54,24 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: upstream
 
-      # fpm 打 rpm 这一步要调 rpmbuild，Ubuntu runner 上不保证有。
-      - name: 装 rpmbuild
+      - name: 构建 Linux ARM64 AppImage
+        run: ./scripts/build.sh --appimage
+
+      - name: 校验产物并生成摘要
         run: |
-          if ! command -v rpmbuild >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends rpm
-          fi
+          ./scripts/verify.sh
+          source ./PKGBUILD
+          cd "$OUT"
+          shopt -s nullglob
+          files=(*.AppImage *.deb *.rpm)
+          test "${#files[@]}" = 1
+          test "${files[0]}" = "deepseek-harness-${_tag#dsh-v}-linux-arm64-unsigned.AppImage"
+          test -s "${files[0]}" && test ! -L "${files[0]}" || exit 1
+          sha256sum "${files[0]}" > SHA256SUMS
 
-      # build.sh / verify.sh 刻意不读 DSH_HOME（DSH 会话会把它指向用户真实的 ~/.dsh），只认这个。
-      - name: 隔离 dsh 数据目录
-        run: echo "DSH_DESKTOP_LINUX_HOME=$RUNNER_TEMP/dsh-desktop-test" >> "$GITHUB_ENV"
-
-      # build.sh 通过环境变量提供 deb/rpm 的 maintainer 和 homepage。
-      - name: 构建（AppImage + deb + rpm）
-        run: ./scripts/build.sh --all
-
-      - name: 验证
-        run: ./scripts/verify.sh --all
-
-      # 仅作本 job 冒烟前后的卫生检查；正式构建溯源摘要由独立的 attest job 下载产物后重新计算。
-      - name: 校验产物数量并记录校验和（冒烟前）
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
-          IS_DEFAULT_REF: ${{ steps.upstream.outputs.is_default_ref }}
-          UPSTREAM_VER: ${{ steps.upstream.outputs.upstream_ver }}
-          OUT_FILE: ${{ runner.temp }}/smoke-checksums-linux-${{ matrix.arch }}.txt
-        run: |
-          python3 -B scripts/ci/build.py linux > "$OUT_FILE"
-          cat "$OUT_FILE"
-
-      # 打包成功只说明格式对，不说明能启动；arm64 最容易出现「箱子里装的是 x64 零件」。
-      # 在虚拟显示器上真的启动一次：窗口没出现，或出现启动失败对话框，都判红。
       - name: 装启动冒烟依赖
         run: |
           sudo apt-get update -qq
-          # 刻意不装 libxss1：Electron 既不链接也不加载 XScreenSaver，补丁 0003 已把它从 deb/rpm 的
-          # depends 里去掉。这里照旧装上就等于替产物掩盖缺依赖，「没有这个库也能起来」也就证不了。
           sudo apt-get install -y --no-install-recommends \
             xvfb x11-utils xdotool imagemagick squashfs-tools \
             libnotify4 libnss3 libxtst6 libgbm1 libdrm2 xauth
@@ -144,443 +83,18 @@ jobs:
             if sudo apt-get install -y --no-install-recommends "$pkg"; then break; fi
           done
 
-      - name: 启动冒烟（AppImage）
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/dsh-smoke
-          TARGET_ARCH: ${{ matrix.arch }}
+      - name: 解包并验证窗口启动
         run: |
-          ./scripts/smoke-appimage.sh \
-            "upstream/apps/desktop/.desktop-build/targets/linux-${TARGET_ARCH}/unsigned-artifacts" \
-            "linux-${TARGET_ARCH}"
+          ./scripts/smoke-appimage.sh "$OUT" arm64
+          (cd "$OUT" && sha256sum -c SHA256SUMS)
 
-      # arm64 不在 12 站的 x86_64 VM 矩阵里，deb 的安装路径（postinst 建 /usr/bin 链接、
-      # 注册桌面项）此前也没在 CI 跑过。这里按用户的装法真的 apt 装一遍，再从安装出来的
-      # /usr/bin/deepseek-harness 起一次窗口。apt 会顺带解决依赖，所以这条只证明「装得上、
-      # 起得来」，不证明 depends 写对了；启动参数带 --no-sandbox，也不覆盖 chrome-sandbox 分支。
-      - name: 安装并启动冒烟（arm64 deb）
-        if: matrix.arch == 'arm64'
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
-          SMOKE_OUT: ${{ runner.temp }}/dsh-smoke-deb
-        run: |
-          set -euo pipefail
-          deb_dir="upstream/apps/desktop/.desktop-build/targets/linux-${TARGET_ARCH}/unsigned-artifacts"
-          shopt -s nullglob
-          debs=("$deb_dir"/*.deb)
-          if (( ${#debs[@]} != 1 )); then
-            echo "失败：$deb_dir 里应当正好有一个 .deb，实际 ${#debs[@]} 个" >&2
-            exit 1
-          fi
-          deb="$(realpath "${debs[0]}")"
-          sudo apt-get install -y --no-install-recommends "$deb"
-          ./scripts/smoke-display.sh /usr/bin/deepseek-harness "deb-${TARGET_ARCH}"
-
-      - name: 保留冒烟截图
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: linux-appimage-smoke-${{ matrix.arch }}
-          path: ${{ runner.temp }}/dsh-smoke/*.png
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: 保留 deb 冒烟截图（arm64）
-        if: always() && matrix.arch == 'arm64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux-deb-smoke-arm64
-          path: ${{ runner.temp }}/dsh-smoke-deb/*.png
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: 复核产物未被冒烟改写
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
-          OUT_FILE: ${{ runner.temp }}/smoke-checksums-linux-${{ matrix.arch }}.txt
-        run: |
-          set -euo pipefail
-          (
-            cd "upstream/apps/desktop/.desktop-build/targets/linux-${TARGET_ARCH}/unsigned-artifacts"
-            sha256sum -c "$OUT_FILE"
-          )
-
-      # 产物在 .desktop-build/ 下——这是个隐藏目录，而 upload-artifact 默认跳过隐藏文件，
-      # 路径写对了也传不上去，必须显式打开 include-hidden-files。
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.upstream.outputs.artifact_prefix }}deepseek-harness-desktop-linux-${{ matrix.arch }}
+          name: dsh-linux-arm64
           path: |
-            upstream/apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/*.AppImage
-            upstream/apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/*.deb
-            upstream/apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/*.rpm
+            ${{ env.OUT }}/*.AppImage
+            ${{ env.OUT }}/SHA256SUMS
           include-hidden-files: true
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
-
-      # 只给 arm64 留一份 deb：持有麒麟等 arm64 设备的测试者只需要 deb，没必要为拿一个包
-      # 去下 816MB 的三格式整包。名字故意不带 deepseek-harness-desktop-linux- 前缀——
-      # 13 站的 attach-release-assets.yml 按该前缀下载产物，撞上会把同一个 deb 重复上传。
-      - name: 只上传 arm64 deb（给 arm64 测试者）
-        if: matrix.arch == 'arm64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.upstream.outputs.artifact_prefix }}arm64-deb-only
-          path: upstream/apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/*.deb
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      # 同理给 rpm-smoke job 一份单独的 arm64 rpm，避免它为了一个包下载整包产物；
-      # 名字同样不能带 deepseek-harness-desktop-linux- 前缀，否则 13 站会重复上传。
-      - name: 只上传 arm64 rpm（给 Fedora 冒烟）
-        if: matrix.arch == 'arm64'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.upstream.outputs.artifact_prefix }}arm64-rpm-only
-          path: upstream/apps/desktop/.desktop-build/targets/linux-${{ matrix.arch }}/unsigned-artifacts/*.rpm
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-  # rpm 的 postinstall 是 Bash 脚本（含 [[ ... ]]），Fedora 的 /bin/sh 才是 bash；Ubuntu runner
-  # 的 /bin/sh（dash）跑不过这段脚本，而且 Ubuntu 的 rpm 数据库也不知道 Fedora 的包名。
-  # 所以单独在 Fedora 44 容器里用 dnf 装真实 rpm：既验证 Requires 能在 Fedora 仓库解析，
-  # 也真的从 /usr/bin/deepseek-harness 起一次窗口。启动参数带 --no-sandbox，不覆盖 chrome-sandbox 分支。
-  rpm-smoke:
-    name: rpm-arm64
-    needs: package
-    runs-on: ubuntu-26.04-arm
-    container:
-      image: fedora:44
-      options: --user root
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    steps:
-      # 必须在 checkout 之前：基础镜像里没有 git，也没有容器内执行 JS action
-      #（checkout / download-artifact / upload-artifact）所需的 node。
-      - name: 装 git 和 node
-        run: dnf install -y --setopt=install_weak_deps=False git nodejs
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: '*arm64-rpm-only'
-          merge-multiple: true
-          path: rpm-pkg
-
-      - name: 安装 arm64 rpm
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          rpms=(rpm-pkg/*.rpm)
-          if (( ${#rpms[@]} != 1 )); then
-            echo "失败：rpm-pkg 里应当正好有一个 .rpm，实际 ${#rpms[@]} 个" >&2
-            exit 1
-          fi
-          dnf install -y --setopt=install_weak_deps=False "${rpms[0]}"
-          rpm -q deepseek-harness
-          test -x /usr/bin/deepseek-harness
-
-      # rpm 自身只声明核心依赖；Electron 还会加载若干未声明的桌面库（libgbm、libasound、
-      # libsecret 等）。这里把这些库和 Xvfb 一起装齐，只证明包能装、能起窗口，
-      # 不等于核对 rpm 的依赖清单完整。
-      - name: 装启动冒烟依赖
-        run: |
-          dnf install -y --setopt=install_weak_deps=False \
-            xorg-x11-server-Xvfb xdotool ImageMagick xorg-x11-xauth \
-            alsa-lib libsecret mesa-libgbm libdrm systemd-libs libxcrypt-compat cups-libs
-
-      - name: 启动冒烟（arm64 rpm）
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/dsh-smoke-rpm
-        run: ./scripts/smoke-display.sh /usr/bin/deepseek-harness rpm-arm64
-
-      - name: 保留 rpm 冒烟截图（arm64）
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux-rpm-smoke-arm64
-          path: ${{ runner.temp }}/dsh-smoke-rpm/*.png
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # Arch 包（PKGBUILD）单独一个 job：跑在 Arch 容器里，与上面的 electron-builder 流水线无关。
-  # PKGBUILD 直接吃上游 release 源码包，不依赖 ./upstream 检出。
-  #
-  # 两种架构各跑一份，且都必须原生构建（package-target 的宿主守卫要求宿主架构 == 目标架构，
-  # 交叉构建会在 prepare 阶段去执行目标平台的 Electron/Node/Python）。官方 archlinux 镜像
-  # 只有 amd64，所以 aarch64 那份跑在 arm64 runner 上、用社区维护的 Arch Linux ARM 镜像。
-  # x86_64 的 artifact 名保持原样（本机 AGENTS.local 与以往发版都按这个名字取件），
-  # 只有 aarch64 那份带 -aarch64 后缀。
-  arch:
-    name: arch-${{ matrix.arch }}
-    # 手动传入自定义 ref 时跳过 Arch 构建（PKGBUILD 只编锁定源码包，语义与 package 的 custom- 一致）。
-    if: github.event_name != 'workflow_dispatch' || inputs.ref == ''
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            runs-on: ubuntu-26.04
-            image: archlinux:latest
-            artifact: deepseek-harness-desktop-arch
-          - arch: aarch64
-            runs-on: ubuntu-26.04-arm
-            image: menci/archlinuxarm:base-devel
-            artifact: deepseek-harness-desktop-arch-aarch64
-    runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 120
-    # 写进包内 metadata 的 Packager。不设就是 makepkg 的默认值 "Unknown Packager"
-    # （本机装出来的包实测就是它，issue #13 里这也是要补的一条）。
-    env:
-      PACKAGER: 'ffyfox <299493445+ffyfox@users.noreply.github.com>'
-    container:
-      image: ${{ matrix.image }}
-      options: --user root
-    steps:
-      # Arch Linux ARM 的镜像里 pacman 7 的下载沙箱在 GitHub 的容器里起不来：
-      # landlock_create_ruleset 被 seccomp 拦掉，`-Syu` 直接报
-      # "restricting filesystem access failed … switching to sandbox user 'alpm' failed"。
-      # 关掉这两层并取消 DownloadUser 即可；只影响这一次性构建容器。
-      # 官方 archlinux 镜像目前没这个毛病，但同样跑一遍没有副作用。
-      - name: 关掉 pacman 的下载沙箱
-        run: |
-          conf=/etc/pacman.conf
-          sed -i 's/^DownloadUser/#DownloadUser/; s/^#\?DisableSandboxFilesystem/DisableSandboxFilesystem/; s/^#\?DisableSandboxSyscalls/DisableSandboxSyscalls/' "$conf"
-          grep -q '^DisableSandboxFilesystem' "$conf" || sed -i '/^\[options\]/a DisableSandboxFilesystem' "$conf"
-          grep -q '^DisableSandboxSyscalls' "$conf" || sed -i '/^\[options\]/a DisableSandboxSyscalls' "$conf"
-          grep -nE '^(#?DownloadUser|DisableSandbox)' "$conf"
-          # makepkg 的包扩展名钉成 .pkg.tar.zst：Arch Linux ARM 的镜像与官方镜像配置不一致
-          # （run 41858509080 的 aarch64 明明出了包，pkgbuild/ 里却找不到 *.pkg.tar.zst），
-          # 钉死之后下游的校验、上传、取件都只认这一个扩展名。当前值一并打出来便于排查。
-          grep -nE '^(PKGEXT|PKGDEST|SRCDEST)' /etc/makepkg.conf || true
-          printf '\nPKGEXT=".pkg.tar.zst"\n' >> /etc/makepkg.conf
-          grep -n '^PKGEXT' /etc/makepkg.conf
-
-      # 必须在 checkout 之前：镜像里没有 git，而 actions/checkout 要调它。
-      # 一次 -Syu 再装是 Arch 的正确姿势（避免部分升级）。git 依赖 shadow，
-      # 所以 useradd 跟着就有；sudo / fakeroot 由 base-devel 带进来。
-      # npm 单独列出来：Arch 已经把它从 nodejs 里拆成独立包，而下面那一步要用它装 pnpm 11。
-      - name: 装工具链
-        run: pacman -Syu --noconfirm --needed base-devel git nodejs npm pnpm python namcap
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # makepkg 拒绝以 root 运行。runuser 不依赖 setuid，比 sudo 更适合容器。
-      - name: 建构建用户
-        run: |
-          useradd -m builder
-          # 构建用户只能写摊平目录。构建后的校验程序和根 PKGBUILD 由 root 持有。
-          chown -R root:root "$GITHUB_WORKSPACE"
-          chmod -R go-w "$GITHUB_WORKSPACE"
-
-      # PKGBUILD 的 pnpm 门会探「入口能不能被 node 执行」：容器里 pacman 装到的 pnpm 是 12.x，
-      # 版本自管理会把入口换成 @pnpm/exe（ELF），必然触发回退。所以先把回退位备好 ——
-      # 命令与 PKGBUILD 探不过时打印的那条提示一致：npm 按 _pnpm_version 安装与 packageManager 同版本的 pnpm，
-      # 不会自管理，入口是 JS。（runuser -u 会把 HOME 设成 /home/builder，与 PKGBUILD 里
-      # $HOME/.local/share/dsh-pnpm-11 指同一处。）
-      - name: 准备隔离版 pnpm 11（PKGBUILD 的回退位）
-        run: |
-          command -v npm >/dev/null || {
-            echo "容器里没有 npm —— 检查上面「装工具链」的包列表（Arch 把 npm 拆成独立包了）" >&2
-            exit 1
-          }
-          version="$(runuser -u builder -- python3 -B scripts/ci/build.py arch-pnpm)"
-          runuser -u builder -- npm i --ignore-scripts --no-fund --no-audit --loglevel=error \
-            --prefix /home/builder/.local/share/dsh-pnpm-11 "pnpm@$version"
-          runuser -u builder -- /home/builder/.local/share/dsh-pnpm-11/node_modules/.bin/pnpm --version
-
-      # depends 里那套运行时库必须在场：上游 prepare-runtime.ts 会**真的执行 Electron** 去读
-      # 它自带的 Node 版本（electron -p process.versions.node），缺一个就是动态链接器直接报
-      # "error while loading shared libraries"（实测先在 libnspr4.so 上挂）。所以原先靠
-      # makepkg --nodeps 跳过依赖检查是错的——那套「为了打个包不必装 gtk3」的假设不成立。
-      # 装完 depends 后 --nodeps 也不再需要，依赖检查恢复成真检查：包名写错会被 pacman 拒掉。
-      - name: 装 depends（构建期要真的跑 Electron）
-        run: |
-          mapfile -t deps < <(runuser -u builder -- bash -c 'source ./PKGBUILD; printf "%s\n" "${depends[@]}"')
-          printf 'depends: %s\n' "${deps[*]}"
-          pacman -S --noconfirm --needed "${deps[@]}"
-
-      - name: namcap PKGBUILD
-        run: |
-          out="$(namcap PKGBUILD 2>&1 || true)"
-          printf '%s\n' "$out"
-          if grep -q ' E: ' <<<"$out"; then
-            echo "namcap 在 PKGBUILD 上报了 error" >&2
-            exit 1
-          fi
-
-      - name: 摊平成 PKGBUILD 目录
-        run: |
-          ./scripts/pkgbuild-dir.sh
-          chown -R builder:builder pkgbuild
-
-      - name: makepkg
-        working-directory: pkgbuild
-        # runuser 切成 builder 身份后也要拿到 PACKAGER，所以显式再传一次。
-        # PKGDEST 钉在当前目录：run 41855701710 的 aarch64 里 makepkg 报了 Finished making，
-        # pkgbuild/ 下却没有包文件（官方 archlinux 镜像没这毛病），显式钉住就不用赌镜像配置。
-        run: runuser -u builder -- env PACKAGER="$PACKAGER" PKGDEST="$PWD" makepkg -C --nocheck
-
-      # 对外发 Arch 包，就得有人看一眼它长什么样（issue #13）：包名与 PKGBUILD 一致、
-      # metadata 的 Packager 不是 "Unknown Packager"、装进 /opt 的关键路径都在。
-      # 冒烟前校验和仅作本 job 卫生检查，正式构建溯源摘要由独立 attest job 重新计算。
-      - name: 校验包（元数据 + 关键路径）
-        id: arch_package
-        env:
-          OUT_FILE: ${{ runner.temp }}/smoke-checksums-arch-${{ matrix.arch }}.txt
-        run: |
-          set -euo pipefail
-          # 只降权解析根 PKGBUILD，文件名、唯一性和发布 tag 由构建目录之外的程序校验。
-          pkg="$(python3 -B scripts/ci/build.py arch)"
-          echo "path=$pkg" >> "$GITHUB_OUTPUT"
-          pacman -Qip -- "$pkg"
-          got="$(pacman -Qip -- "$pkg" | sed -n 's/^Packager *: //p')"
-          if [[ "$got" != "$PACKAGER" ]]; then
-            echo "Packager 实际是 [$got]，期望 [$PACKAGER]" >&2
-            exit 1
-          fi
-          listing="$(bsdtar -tf "$pkg")"
-          for path in opt/deepseek-harness-desktop/deepseek-harness \
-                      usr/bin/deepseek-harness \
-                      usr/share/applications/deepseek-harness.desktop; do
-            if ! grep -Fqx "$path" <<<"$listing"; then
-              echo "包里没有 $path" >&2
-              exit 1
-            fi
-          done
-          (
-            cd pkgbuild
-            sha256sum -- "$(basename "$pkg")" > "$OUT_FILE"
-          )
-          cat "$OUT_FILE"
-          echo "校验通过：$(basename "$pkg")"
-
-      # 包得体不等于能启动：AppImage/deb/rpm 那条流水线有启动冒烟，Arch 包此前只核对了
-      # 元数据与三个路径，从没被真的打开过。原先「不做真安装」的理由（pacman -U 要连带解析
-      # gtk3 那套 depends）已经不成立 —— 上面「装 depends」那步为了构建已经把 depends 全套装好，
-      # 这里只是本地安装。装完按同样的判据起一次窗口（scripts/smoke-display.sh）。
-      # Arch 里 /usr/bin/xauth 属于 xorg-xauth，没有叫 xauth 的包（Arch 与 ALARM 都是）。
-      - name: 装启动冒烟依赖
-        run: pacman -S --noconfirm --needed xorg-server-xvfb xdotool imagemagick xorg-xauth
-
-      - name: 安装并启动冒烟
-        env:
-          ARCH_PACKAGE: ${{ steps.arch_package.outputs.path }}
-          SMOKE_OUT: ${{ runner.temp }}/dsh-smoke-arch
-          TARGET_ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          pkg="$ARCH_PACKAGE"
-          pacman -U --noconfirm -- "$pkg"
-          pacman -Q dsh-desktop-linux
-          # 符号链接要解得开：/usr/bin/deepseek-harness -> /opt/deepseek-harness-desktop/...
-          test -x /usr/bin/deepseek-harness
-          # makepkg 拒绝 root，应用也不该在 root 下跑：换成构建用户，并给它可写的截图目录。
-          mkdir -p "$SMOKE_OUT"
-          chown builder:builder "$SMOKE_OUT"
-          runuser -u builder -- env SMOKE_OUT="$SMOKE_OUT" \
-            ./scripts/smoke-display.sh /usr/bin/deepseek-harness "$TARGET_ARCH"
-
-      - name: 保留冒烟截图
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: arch-smoke-${{ matrix.arch }}
-          path: ${{ runner.temp }}/dsh-smoke-arch/*.png
-          if-no-files-found: ignore
-          retention-days: 14
-
-      # 包级别 namcap 对「自带完整运行时、装进 /opt」的应用必然报 error，多数不是 PKGBUILD
-      # 的缺陷，所以不当门禁：
-      #   - "ELF files outside of a valid path ('opt/')"：namcap 自己把 opt/ 归到
-      #     questionable_dirs（Namcap/rules/elffiles.py），而 Arch 允许自包含应用装 /opt。
-      #   - "Insecure RPATH/RUNPATH"：来自上游预编译的 sherpa-onnx / primary-runtime 二进制。
-      #   - "Dependency python-X detected and not included (python modules [...])"：包里带着完整的
-      #     python/node/pnpm 运行时，namcap 的 python 依赖探测是按「用系统库」的前提写的，
-      #     这几条全是假阳性。
-      #   - 但 **"detected and not included (libraries [...])" 那类不是假阳性**：它是 ELF 库级别
-      #     的真缺口（libxcrypt-compat / libcrypt.so.1 就是这么找出来的），值得人眼扫一眼。
-      # 只打印 error tag 和计数：warning 有四千多条（全是上游预编译二进制的 FULL RELRO）。
-      - name: namcap 包（仅报告）
-        env:
-          ARCH_PACKAGE: ${{ steps.arch_package.outputs.path }}
-          NAMCAP_LOG: ${{ runner.temp }}/namcap-package.txt
-        run: |
-          namcap "$ARCH_PACKAGE" > "$NAMCAP_LOG" 2>&1 || true
-          echo "namcap 包级别：$(grep -c ' E: ' "$NAMCAP_LOG" || true) 条 error tag，$(grep -c ' W: ' "$NAMCAP_LOG" || true) 条 warning tag"
-          grep ' E: ' "$NAMCAP_LOG" | cut -c1-160 || true
-
-      - name: 复核包未被冒烟改写
-        env:
-          OUT_FILE: ${{ runner.temp }}/smoke-checksums-arch-${{ matrix.arch }}.txt
-        run: |
-          set -euo pipefail
-          (
-            cd pkgbuild
-            sha256sum -c "$OUT_FILE"
-          )
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ steps.arch_package.outputs.path }}
-          if-no-files-found: error
-          retention-days: 14
-
-  # 仅在默认/tag 正式构建且 4 个构建 job 全部成功后，由只持 OIDC/attestation 权限的独立轻量 job
-  # 独立下载 4 份构建产物计算 sha256 与 SHA256SUMS，并统一为 8 件产物 + SHA256SUMS 签发构建溯源证明
-  # （构建与冒烟 job 全程不持有 id-token / attestations 写权限）。
-  attest:
-    name: attest-provenance
-    needs: [package, arch, rpm-smoke]
-    if: success() && (github.event_name != 'workflow_dispatch' || inputs.ref == '')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      # 只取本次 workflow 对应提交的清单脚本，不运行构建产物中的代码。
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: tooling
-          sparse-checkout: /scripts/ci/release.py
-          sparse-checkout-cone-mode: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: deepseek-harness-desktop-linux-*
-          merge-multiple: true
-          path: assets
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: deepseek-harness-desktop-arch*
-          merge-multiple: true
-          path: assets
-
-      - name: 独立计算 8 件产物摘要并生成 SHA256SUMS
-        env:
-          OUT_FILE: ${{ runner.temp }}/attest-checksums-all.txt
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            mode=(--tag "$GITHUB_REF_NAME")
-          else
-            mode=(--dry-run)
-          fi
-          python3 -B tooling/scripts/ci/release.py manifest "${mode[@]}" --attest-output "$OUT_FILE"
-
-      - name: 统一签发构建溯源证明（8 件正式产物 + SHA256SUMS）
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-checksums: ${{ runner.temp }}/attest-checksums-all.txt
