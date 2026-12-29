@@ -3,11 +3,7 @@
 #
 #   ./scripts/smoke-appimage.sh <目录> [架构标签]
 #
-# 目录里必须正好有一个 .AppImage。这里只负责解包，起窗口与判据交给 smoke-display.sh ——
-# 「真的打开一次」这件事只有一份实现（Arch 包那条冒烟走同一个脚本）。
-#
-# 打包成功只说明文件格式正确，不说明应用能启动 —— arm64 上最容易犯的错就是
-# 箱子里装的是 x64 零件。这个脚本是发布前最后一道「真的打开一次」的门。
+# 解包后检查 AppRun 参数，再用 smoke-display.sh 验证窗口启动。
 set -uo pipefail
 
 DIR="${1:-}"
@@ -34,7 +30,7 @@ trap 'rm -rf "$work"' EXIT
 
 echo "== 目标：$image（$LABEL，$(stat -Lc %s "$image") 字节）=="
 echo "== 解包 =="
-# AppImage 挂载需要 FUSE，CI 里没有；运行时自带的不挂载解包开关就够了。
+# FUSE 挂载已由 test-mounted.sh 单独验证。
 if ! ( cd "$work" && "$image" --appimage-extract ) >"$work/extract.log" 2>&1; then
   echo "失败：AppImage 解包失败" >&2
   sed -n '1,40p' "$work/extract.log" >&2

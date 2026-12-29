@@ -2,11 +2,11 @@
 
 **中文** | [English](README.en.md)
 
-这个 Fork 从 [DeepSeek Harness 官方源码](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) 构建非官方、未签名的 ARM64 AppImage，目标系统为银河麒麟 V10 ARM64。版本和补丁摘要见 [PKGBUILD](PKGBUILD)，适配说明见[补丁清单](patches/README.md)。
+这个 Fork 从 [DeepSeek Harness 官方源码](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) 构建非官方、未签名的 ARM64 AppImage，目标系统为银河麒麟 V10 ARM64。版本和补丁摘要见 [build.conf](build.conf)，适配说明见[补丁清单](patches/README.md)。
 
 ## 下载与启动
 
-在 [GitHub Actions](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml) 选择对应提交的成功构建，下载并解压 `DSH-arm64`。在只含这次安装包和 SHA256SUMS 的文件夹中执行以下命令。校验失败时停止。
+从 [Releases](https://github.com/HDH666/dsh-desktop-linux/releases) 下载同一版本的 `.AppImage` 和 `SHA256SUMS`。升级前先从托盘完全退出旧版。将两个文件放入空目录，以普通用户执行以下命令。
 
 ```bash
 sha256sum -c SHA256SUMS &&
@@ -32,7 +32,7 @@ chmod +x ./*.AppImage &&
 
 ## 构建
 
-向 master 提 PR 时自动运行 **检查与构建**。仅改文档或测试时跳过 ARM64 打包。合并后不重复构建。手动运行 **发布** 时填写成功的构建运行编号，默认只验证，勾选确认后才创建预发布。仅复用与 master 代码树一致的本仓库产物，过期后可在 master 手动运行 **检查与构建**。文件名示例为 `DSH-0.4.1-alpha.1-arm64.AppImage`。
+[检查与构建](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml) 在 PR 中运行。测试包见 `DSH-arm64` 附件。发布时手动选择与 master 代码树一致的成功构建，默认只校验。
 
 如需本地构建，在原生 Linux aarch64 主机上使用官方 Node 24.22.3 或同系列更新版本、pnpm 11.28.5、Git、Python 3、PyYAML 和 binutils。使用全新的检出目录。
 

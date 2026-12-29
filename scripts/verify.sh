@@ -100,12 +100,12 @@ desktop_host_port() {
   return 1
 }
 
-# 当前基线的版本：PKGBUILD 的 _tag 去掉 "dsh-v" 前缀（dsh-v0.2.1-alpha.2 → 0.2.1-alpha.2）。产物文件名、
+# 当前基线的版本：build.conf 的 _tag 去掉 "dsh-v" 前缀（dsh-v0.2.1-alpha.2 → 0.2.1-alpha.2）。产物文件名、
 # 打包后的 package.json 用的都是这个版本。
 #
-EXPECTED_VERSION="$(bash -c 'source "$1" >/dev/null 2>&1; printf %s "${_tag:-}"' _ "$ROOT/PKGBUILD" | sed 's/^dsh-v//')"
+EXPECTED_VERSION="$(bash -c 'source "$1" >/dev/null 2>&1; printf %s "${_tag:-}"' _ "$ROOT/build.conf" | sed 's/^dsh-v//')"
 if [[ -z "$EXPECTED_VERSION" ]]; then
-  echo "错误：从 $ROOT/PKGBUILD 读不到 _tag，无法判断产物版本" >&2
+  echo "错误：从 $ROOT/build.conf 读不到 _tag，无法判断产物版本" >&2
   exit 1
 fi
 
@@ -416,13 +416,6 @@ if (( RUNTIME )); then
 else
   echo "== 6. 活体矩阵（--runtime）=="
   skip "没给 --runtime"
-fi
-
-echo "== 7. 端口不冲突 =="
-if ss -ltnp 2>/dev/null | grep -E ':3080[[:space:]]' >/dev/null; then
-  ok "3080 上的 web GUI 未受影响"
-else
-  skip "3080 没在监听"
 fi
 
 echo

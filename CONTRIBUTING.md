@@ -9,7 +9,7 @@
 
 **把官方 DeepSeek Harness 桌面端（Electron）打包到 Linux。** 这里没有应用源码 ——
 上游代码由 `scripts/fetch-upstream.sh` 取到 `upstream/`（不入库），仓库里只有补丁、
-`PKGBUILD` 和脚本。
+`build.conf` 和脚本。
 
 ## 先读这两份
 
@@ -38,7 +38,7 @@
 - **改补丁前先看组织约定**：[patches/README.md](patches/README.md) 开头那条要求
   **一条改动只属于一个补丁**；一个文件可以被多个补丁触及，这时要按「基线 + 只有这一个
   补丁」的隔离树取 diff。这样每个补丁的职责都能单独说清。
-- **动了 `PKGBUILD` 里的 `_tag`，受影响的那批补丁就要重做**，否则
+- **动了 `build.conf` 里的 `_tag`，受影响的那批补丁就要重做**，否则
   `scripts/apply-patches.sh` 会直接失败。
 
 ## 收录边界
@@ -48,13 +48,12 @@
 - **只做打包与必要的 Linux 适配**：补丁尽量贴近上游、最小侵入，不改变官方的开箱默认行为，不做下游功能定制分支。
 - **不新增上游没有的独立功能**：不额外引入上游各平台不存在的功能模块、交互流程或配置项。
 - **保持启动链与进程生命周期清晰**：不接管或替换官方的启动入口、进程管理与退出流程。
-- **个性化定制欢迎发到 Discussions 展示**：超出范围的定制方案，建议在 fork 仓库维护或做成独立补丁形式，欢迎在 [Discussions](https://github.com/ffyfox/dsh-desktop-linux/discussions) 展示。
 
 ## 本地怎么验证
 
 ```sh
 ./scripts/check-static.sh            # 轻量静态检查（不需构建；加 --with-upstream 同时校验上游补丁与源码包）
-./scripts/fetch-upstream.sh          # 取上游（默认用 PKGBUILD 里的 _tag）
+./scripts/fetch-upstream.sh          # 取上游（默认用 build.conf 里的 _tag）
 ./scripts/apply-patches.sh           # 应用补丁
 pnpm --dir upstream install --frozen-lockfile
 ./scripts/build.sh                   # ARM64 AppImage
