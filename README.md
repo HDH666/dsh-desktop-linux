@@ -25,6 +25,7 @@ chmod +x ./*.AppImage &&
 
 ## 桌面行为
 
+- 银河麒麟 ARM64 在 Wayland 会话中检测到 `DISPLAY` 时默认走 XWayland，兼容 Fcitx 中文输入。可用 `--ozone-platform=wayland` 切回原生 Wayland。缩放和 GPU 设置保持原样。
 - 沿用官方 Linux 的应用图标、窗口按钮、托盘和关闭逻辑。点击主窗口 × 或用 Ctrl+W 关闭工作区时，托盘可用就隐藏，否则最小化。原生关闭事件会请求退出。
 - 托盘菜单可重新打开窗口或退出。托盘是否显示取决于桌面环境。
 - 桌面后端通过随包 Node 加载原生模块。这个版本不提供独立 CLI 或安装命令菜单。

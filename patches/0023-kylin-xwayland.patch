@@ -1,0 +1,74 @@
+diff --git a/patches/app-builder-lib@26.17.0.patch b/patches/app-builder-lib@26.17.0.patch
+index 20f71cef..1e8da2d9 100644
+--- a/patches/app-builder-lib@26.17.0.patch
++++ b/patches/app-builder-lib@26.17.0.patch
+@@ -26,2 +26,23 @@ index a637bab2668ef88e7382dd4aa5db62b74fdde898..ebcafac58971bdd7c69b78ceddcd401a
+            "type": "string"
+          },
++diff --git a/out/targets/appimage/appImageUtil.js b/out/targets/appimage/appImageUtil.js
++--- a/out/targets/appimage/appImageUtil.js
+++++ b/out/targets/appimage/appImageUtil.js
++@@ -172,3 +172,17 @@ function generateAppRunScript(config) {
++ # http://stackoverflow.com/questions/3190818/
+++# Prefer XWayland for Fcitx on Kylin ARM64 unless the user selected a backend.
+++if [[ "$XDG_SESSION_TYPE" == wayland && -n "$DISPLAY" && "$(uname -m)" == aarch64 ]] &&
+++   grep -Eq '^ID=(kylin|"kylin")$' /etc/os-release 2>/dev/null; then
+++  use_x11=1
+++  for arg in "$@"; do
+++    case "$arg" in
+++      --) break ;;
+++      --ozone-platform|--ozone-platform=*) use_x11=0; break ;;
+++    esac
+++  done
+++  if [[ "$use_x11" == 1 ]]; then
+++    set -- --ozone-platform=x11 "$@"
+++  fi
+++fi
++ args=("$@")
++ NUMBER_OF_ARGS="$#"
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index fed797a2..6d68b57b 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -20,5 +20,5 @@ patchedDependencies:
+   '@fortune-sheet/react@1.0.4': 2932e52e79afcd4ced08cfa123b5eded786c85043da32f622f3e80af6fc96c37
+   '@yao-pkg/pkg@6.21.0': d8d5053b3fd06a449d086c2c9cae4ccf06c468654d8de81b7cbd736aefb7464f
+-  app-builder-lib@26.17.0: b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348
++  app-builder-lib@26.17.0: b8e03be928cc1bec60fbfadb0e53f7a7b90d421475c744b68d3c95837fc6e127
+   exceljs@4.4.0: c1bf8ac8f319dab382f08e3a669b715e691d46c703ac5a4163eb383fbedd1d48
+   lexical@0.49.0: 54c4413db208cf234cb68c6a837f2523d3b319aa17911f1da385af08362e1356
+@@ -938,5 +938,5 @@ importers:
+       app-builder-lib:
+         specifier: 26.17.0
+-        version: 26.17.0(patch_hash=b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
++        version: 26.17.0(patch_hash=b8e03be928cc1bec60fbfadb0e53f7a7b90d421475c744b68d3c95837fc6e127)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
+       cos-nodejs-sdk-v5:
+         specifier: 3.0.0
+@@ -37660,5 +37660,5 @@ snapshots:
+   anynum@1.0.1: {}
+
+-  app-builder-lib@26.17.0(patch_hash=b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0):
++  app-builder-lib@26.17.0(patch_hash=b8e03be928cc1bec60fbfadb0e53f7a7b90d421475c744b68d3c95837fc6e127)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0):
+     dependencies:
+       '@electron/asar': 3.4.1
+@@ -38523,5 +38523,5 @@ snapshots:
+   dmg-builder@26.17.0(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0):
+     dependencies:
+-      app-builder-lib: 26.17.0(patch_hash=b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
++      app-builder-lib: 26.17.0(patch_hash=b8e03be928cc1bec60fbfadb0e53f7a7b90d421475c744b68d3c95837fc6e127)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
+       builder-util: 26.16.0(supports-color@9.4.0)
+       fs-extra: 10.1.0
+@@ -38574,5 +38574,5 @@ snapshots:
+   electron-builder-squirrel-windows@26.17.0(dmg-builder@26.17.0)(supports-color@9.4.0):
+     dependencies:
+-      app-builder-lib: 26.17.0(patch_hash=b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
++      app-builder-lib: 26.17.0(patch_hash=b8e03be928cc1bec60fbfadb0e53f7a7b90d421475c744b68d3c95837fc6e127)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
+       builder-util: 26.16.0(supports-color@9.4.0)
+       electron-winstaller: 5.4.0(supports-color@9.4.0)
+@@ -38583,5 +38583,5 @@ snapshots:
+   electron-builder@26.17.0(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0):
+     dependencies:
+-      app-builder-lib: 26.17.0(patch_hash=b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
++      app-builder-lib: 26.17.0(patch_hash=b8e03be928cc1bec60fbfadb0e53f7a7b90d421475c744b68d3c95837fc6e127)(dmg-builder@26.17.0)(electron-builder-squirrel-windows@26.17.0)(supports-color@9.4.0)
+       builder-util: 26.16.0(supports-color@9.4.0)
+       builder-util-runtime: 9.7.0(supports-color@9.4.0)

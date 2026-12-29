@@ -74,3 +74,7 @@ Linux 主窗口和欢迎窗口使用上游自绘控件。上游 CLI 启动脚本
 `0022-appimage-workspace-write.patch` 修改 `packages/util/bwrap/src/index.ts`。在 `workspace-write` 创建私有 /tmp 后，根据当前进程的随包 Node 可执行路径，只读挂回对应的 /tmp/.mount_* 目录，让沙箱能启动 Node 并加载包内模块。不采用环境变量指定的挂载路径。只读模式和常规解包目录沿用原逻辑。
 
 在支持 FUSE 和 bubblewrap 的 ARM64 Linux 上用 `./scripts/test-mounted.sh ./应用.AppImage` 验证。测试使用真实挂载，检查工作区写入、只读限制和临时文件隔离。
+
+## 麒麟桌面输入法（0023）
+
+`0023-kylin-xwayland.patch` 扩展上游已有的 app-builder-lib 补丁并同步 pnpm 锁文件摘要。在 ARM64、系统 ID 为 kylin、Wayland 会话且 DISPLAY 非空时，AppRun 在 Electron 启动前补上 `--ozone-platform=x11`。手动指定平台时保留用户选择。构建测试使用实际解包的 AppRun，在临时目录模拟不同系统和会话，检查最终启动参数。

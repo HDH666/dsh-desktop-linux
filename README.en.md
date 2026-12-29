@@ -25,6 +25,7 @@ Run as a regular user. For sandbox errors, check system policy and logs first.
 
 ## Desktop behavior
 
+- On Kylin ARM64, Wayland sessions with `DISPLAY` set default to XWayland for Fcitx input. Pass `--ozone-platform=wayland` to use native Wayland. Scaling and GPU settings are unchanged.
 - The app uses upstream Linux icons, window controls, tray and close handling. When closing the workspace with × or Ctrl+W, it hides if the tray item is available and minimizes otherwise. Native window close events request a quit.
 - Use the tray menu to reopen or quit. Tray availability depends on the desktop environment.
 - The desktop Host loads native modules with the bundled Node runtime. The package omits the standalone CLI and command installation menu.
