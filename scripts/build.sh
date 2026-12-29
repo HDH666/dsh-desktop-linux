@@ -16,7 +16,7 @@ SCRIPT="package:linux:$ARCH:unsigned"
 
 [[ -d "$UPSTREAM/apps/desktop" ]] || { echo "找不到 $UPSTREAM/apps/desktop，先跑 fetch-upstream.sh" >&2; exit 1; }
 
-# --- pnpm 11（仓库要求 packageManager: pnpm@11.28.5）---
+# pnpm 版本由 build.conf 与上游 packageManager 共同校验。
 # 除了版本，还要求「它交给脚本的入口能被 node 执行」——理由与探法见 scripts/select-pnpm.sh。
 # shellcheck source=scripts/select-pnpm.sh
 source "$ROOT/scripts/select-pnpm.sh"

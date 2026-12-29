@@ -6,13 +6,13 @@
 #   ./scripts/dev-desktop.sh --no-devtools # 不自动弹 DevTools
 #
 # 前提与坑：
-#   1. 必须用 pnpm 11.28.5 —— 仓库的 pnpm-workspace.yaml 用了 pnpm 10+ 的
+#   1. 使用 build.conf 指定的 pnpm 版本 —— 仓库的 pnpm-workspace.yaml 用了 pnpm 10+ 的
 #      overrides/allowBuilds/minimumReleaseAgeExclude，pnpm 9 会报
 #      ERR_PNPM_LOCKFILE_CONFIG_MISMATCH。
 #   2. 干净树上必须先跑一次 `pnpm run build`：dev.ts 的 import 是静态提升的，
 #      在它 main() 里那次构建之前就解析 lib/，否则 ERR_MODULE_NOT_FOUND。
 #   3. 需要 patches/0001，否则 resolveDesktopBuildTarget() 抛
-#      `unsupported target linux-x64`。
+#      `unsupported target linux-arm64`。
 #   4. Electron 二进制（~117MB）由 require('electron') 首次自动下载，不必手动装；
 #      离线构建请先预热 ELECTRON_CACHE。
 set -euo pipefail
