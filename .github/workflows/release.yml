@@ -1,0 +1,75 @@
+name: 发布
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 检查与构建的运行编号
+        required: true
+        type: string
+      revision:
+        description: ARM64 修订号
+        type: string
+        default: '1'
+        required: true
+      publish:
+        description: 确认发布（不勾选时仅验证，不创建标签或 Release）
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-arm64
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: 复用已测安装包
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 校验来源、代码树和 SHA256
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          REVISION: ${{ inputs.revision }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ && "$REVISION" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .head_repository.full_name == $repo and .path == ".github/workflows/build.yml" and
+            .conclusion == "success" and (.event == "pull_request" or .event == "workflow_dispatch")
+          ' "$RUNNER_TEMP/run.json"
+          source_sha=$(jq -r .head_sha "$RUNNER_TEMP/run.json")
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$source_sha" --jq .tree.sha)" = "$(git rev-parse HEAD^{tree})"
+          gh run download "$RUN_ID" -n DSH-arm64 -D "$RUNNER_TEMP/dist"
+          python3 scripts/ci/check_release.py "$RUNNER_TEMP/dist" "$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
+      - name: 创建预发布
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION-arm64.$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ". | map(select(.ref == \"refs/tags/$tag\")) | length")" = 0
+          cd "$RUNNER_TEMP/dist"
+          export GH_REPO="$GITHUB_REPOSITORY"
+          gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "DSH $VERSION · Linux ARM64 · r$REVISION" \
+            --notes "非官方未签名 AppImage。下载两个附件后用 sha256sum -c SHA256SUMS 校验。 [构建记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)" \
+            "DSH-$VERSION-arm64.AppImage" SHA256SUMS
+          gh release view "$tag" --json assets --jq '.assets[] | [.digest,.name] | @tsv' | sort > "$RUNNER_TEMP/uploaded"
+          sha256sum "DSH-$VERSION-arm64.AppImage" SHA256SUMS | sed -E 's/^([a-f0-9]+)  /sha256:\1\t/' | sort | diff - "$RUNNER_TEMP/uploaded"
+          gh release edit "$tag" --draft=false --prerelease

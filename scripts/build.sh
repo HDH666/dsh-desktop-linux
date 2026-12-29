@@ -23,3 +23,8 @@ source "$ROOT/scripts/select-pnpm.sh"
 
 mkdir -p "$DSH_HOME"
 "$PNPM" --dir "$UPSTREAM/apps/desktop" run "$SCRIPT"
+
+# 保留上游打包时的内部命名，完成后统一对外文件名。
+out="$UPSTREAM/apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts"
+version="$(bash -c 'source "$1"; printf %s "${_tag#dsh-v}"' _ "$ROOT/PKGBUILD")"
+mv -T -- "$out/deepseek-harness-$version-linux-arm64-unsigned.AppImage" "$out/DSH-$version-arm64.AppImage"

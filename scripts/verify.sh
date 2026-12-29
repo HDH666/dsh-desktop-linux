@@ -139,7 +139,7 @@ appimage=""
 if [[ "$MODE" != dir ]]; then
   shopt -s nullglob
   artifacts=("$OUT"/*.AppImage "$OUT"/*.deb "$OUT"/*.rpm)
-  expected="$OUT/deepseek-harness-$EXPECTED_VERSION-linux-arm64-unsigned.AppImage"
+  expected="$OUT/DSH-$EXPECTED_VERSION-arm64.AppImage"
   if (( ${#artifacts[@]} != 1 )) || [[ "${artifacts[0]:-}" != "$expected" ]]; then
     bad "只应生成一个 ${expected##*/}"
   elif [[ ! -f "$expected" || ! -s "$expected" || -L "$expected" ]]; then

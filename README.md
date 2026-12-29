@@ -6,7 +6,7 @@
 
 ## 下载与启动
 
-在 [GitHub Actions](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml) 选择对应提交的成功构建，下载并解压 `dsh-linux-arm64`。在只含这次安装包和 SHA256SUMS 的文件夹中执行以下命令。校验失败时停止。
+在 [GitHub Actions](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml) 选择对应提交的成功构建，下载并解压 `DSH-arm64`。在只含这次安装包和 SHA256SUMS 的文件夹中执行以下命令。校验失败时停止。
 
 ```bash
 sha256sum -c SHA256SUMS &&
@@ -32,7 +32,9 @@ chmod +x ./*.AppImage &&
 
 ## 构建
 
-合入默认分支后，可在 Actions 中手动运行 **ARM64 AppImage**。如需本地构建，在原生 Linux aarch64 主机上使用官方 Node 24.22.3 或同系列更新版本、pnpm 11.28.5、Git、Python 3、PyYAML 和 binutils。使用全新的检出目录。
+向 master 提 PR 时自动运行 **检查与构建**。仅改文档或测试时跳过 ARM64 打包。合并后不重复构建。手动运行 **发布** 时填写成功的构建运行编号，默认只验证，勾选确认后才创建预发布。仅复用与 master 代码树一致的本仓库产物，过期后可在 master 手动运行 **检查与构建**。文件名示例为 `DSH-0.4.1-alpha.1-arm64.AppImage`。
+
+如需本地构建，在原生 Linux aarch64 主机上使用官方 Node 24.22.3 或同系列更新版本、pnpm 11.28.5、Git、Python 3、PyYAML 和 binutils。使用全新的检出目录。
 
 ```bash
 ./scripts/check-static.sh
