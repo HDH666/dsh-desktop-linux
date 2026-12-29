@@ -6,7 +6,7 @@ This fork builds an unofficial, unsigned ARM64 AppImage from [DeepSeek Harness s
 
 ## Download and launch
 
-Select a successful build for the desired commit in [GitHub Actions](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml). Extract the `dsh-linux-arm64` artifact into its own directory. Run the following commands there. Stop if verification fails.
+Select a successful build for the desired commit in [GitHub Actions](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml). Extract the `DSH-arm64` artifact into its own directory. Run the following commands there. Stop if verification fails.
 
 ```bash
 sha256sum -c SHA256SUMS &&
@@ -32,7 +32,9 @@ Run as a regular user. For sandbox errors, check system policy and logs first.
 
 ## Build
 
-After merging into the default branch, run **ARM64 AppImage** manually in Actions. Local builds require a fresh checkout on native Linux aarch64, official Node 24.22.3 or a later 24.x release, pnpm 11.28.5, Git, Python 3, PyYAML and binutils.
+PRs to master run **检查与构建** (check and build). Docs-only and test-only changes skip packaging. Merging triggers no rebuild. Run **发布** (release) manually with the successful build run ID. It only verifies by default. Confirm publication to create a prerelease using the same repository artifact matching the master tree. If it expires, run **检查与构建** on master. Example filename is `DSH-0.4.1-alpha.1-arm64.AppImage`.
+
+Local builds require a fresh checkout on native Linux aarch64, official Node 24.22.3 or a later 24.x release, pnpm 11.28.5, Git, Python 3, PyYAML and binutils.
 
 ```bash
 ./scripts/check-static.sh

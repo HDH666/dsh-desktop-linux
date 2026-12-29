@@ -121,7 +121,7 @@ touch "$SMOKE_OUT/seen" """)
         out = self.upstream / "apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts"
         out.mkdir(parents=True)
         version = self.call("bash", "-c", 'source PKGBUILD && echo "${_tag#dsh-v}"').strip()
-        image = out / f"deepseek-harness-{version}-linux-arm64-unsigned.AppImage"
+        image = out / f"DSH-{version}-arm64.AppImage"
         def verify():
             return self.call("scripts/verify.sh", success=False)
         self.assertIn("只应生成一个", verify())

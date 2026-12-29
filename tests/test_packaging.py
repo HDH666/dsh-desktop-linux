@@ -46,7 +46,7 @@ class PackagingTests(unittest.TestCase):
         import yaml
 
         workflow = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text())
-        self.assertEqual(set(workflow["jobs"]), {"package"})
+        self.assertEqual(set(workflow["jobs"]), {"check", "package"})
         job = workflow["jobs"]["package"]
         self.assertTrue(job["runs-on"].endswith("-arm"))
         self.assertNotIn("strategy", job)
@@ -55,11 +55,42 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(build["run"], "./scripts/build.sh --appimage")
         upload, = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
         self.assertEqual(upload["with"]["path"].splitlines(), [
-            "${{ env.OUT }}/*.AppImage", "${{ env.OUT }}/SHA256SUMS",
+            "${{ env.OUT }}/*.AppImage", "${{ env.OUT }}/SHA256SUMS", "${{ env.OUT }}/BUILD_TREE",
         ])
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
         self.assertIn("linux-arm64/unsigned-artifacts", workflow["env"]["OUT"])
         self.assertTrue(any("smoke-appimage.sh" in s.get("run", "") for s in steps[:steps.index(upload)]))
+
+    def test_workflow_triggers(self):
+        import yaml
+        workflows = ROOT / ".github/workflows"
+        build, release = [yaml.load((workflows / f"{name}.yml").read_text(), Loader=yaml.BaseLoader)
+                          for name in ("build", "release")]
+        self.assertEqual(set(build["on"]), {"pull_request", "workflow_dispatch"})
+        self.assertEqual(build["jobs"]["package"]["needs"], "check")
+        self.assertEqual(set(release["on"]), {"workflow_dispatch"})
+        self.assertEqual(release["on"]["workflow_dispatch"]["inputs"]["publish"]["default"], "false")
+        steps = release["jobs"]["release"]["steps"]
+        self.assertFalse(any("scripts/build.sh" in step.get("run", "") for step in steps))
+        self.assertEqual(steps[-1]["if"], "inputs.publish")
+
+    def test_release_requires_matching_tree_filename_and_digest(self):
+        import hashlib
+        folder = self.root / "dist"
+        folder.mkdir()
+        (self.root / "PKGBUILD").write_text("_tag='dsh-v1.2.3-rc.4'\n")
+        image = folder / "DSH-1.2.3-rc.4-arm64.AppImage"
+        image.write_bytes(b"test")
+        tree = "a" * 40
+        (folder / "BUILD_TREE").write_text(tree + "\n")
+        (folder / "SHA256SUMS").write_text(hashlib.sha256(b"test").hexdigest() + "  " + image.name + "\n")
+        check = ["python3", ROOT / "scripts/ci/check_release.py", folder]
+        self.assertEqual(self.call(*check, tree).strip(), "VERSION=1.2.3-rc.4")
+        self.call(*check, "b" * 40, success=False)
+        image.write_bytes(b"changed")
+        self.call(*check, tree, success=False)
+        image.rename(folder / "wrong.AppImage")
+        self.call(*check, tree, success=False)
 
     def test_ui_metric_streams(self):
         # 用两次采样代替真实轮询。失败时即使 stdout 仍有合法值，也不能判通过。
