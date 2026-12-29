@@ -36,11 +36,15 @@ const check = `
     assert.equal(existsSync(work + '/hidden'), true)
     assert.throws(write, {code: 'EROFS'})
   }
-  assert.throws(() => writeFileSync(app + '/write-test', ''), {code: 'EROFS'})
+  assert.throws(() => writeFileSync(app + '/resources/write-test', ''), {code: 'EROFS'})
 `
 for (const mode of ['read-only', 'workspace-write']) {
   const [program, ...args] = bwrapRunnerArgv({ mode, workspaceRoot })
   console.log(mode, args)
+  if (mode === 'workspace-write') {
+    const mount = args.indexOf('--ro-bind', args.indexOf('--tmpfs') + 1)
+    assert.deepEqual(args.slice(mount, mount + 3), ['--ro-bind', app + '/resources', app + '/resources'])
+  }
   const result = spawnSync(program, [...args, '--', process.execPath, '--input-type=module',
     '-e', check, mode, mod, work, app], { cwd: workspaceRoot, stdio: 'inherit', timeout: 30000 })
   if (result.error) throw result.error

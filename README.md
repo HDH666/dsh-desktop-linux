@@ -2,7 +2,7 @@
 
 **中文** | [English](README.en.md)
 
-这个 Fork 从 [DeepSeek Harness 官方源码](https://github.com/deepseek-ai/deepseek-harness/tree/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) 构建非官方、未签名的 ARM64 AppImage，目标系统为银河麒麟 V10 ARM64。版本和补丁摘要见 [PKGBUILD](PKGBUILD)，适配说明见[补丁清单](patches/README.md)。
+这个 Fork 从 [DeepSeek Harness 官方源码](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) 构建非官方、未签名的 ARM64 AppImage，目标系统为银河麒麟 V10 ARM64。版本和补丁摘要见 [PKGBUILD](PKGBUILD)，适配说明见[补丁清单](patches/README.md)。
 
 ## 下载与启动
 
@@ -25,6 +25,7 @@ chmod +x ./*.AppImage &&
 
 ## 桌面行为
 
+- 银河麒麟 ARM64 在 Wayland 会话中检测到 `DISPLAY` 时默认走 XWayland，兼容 Fcitx 中文输入。可用 `--ozone-platform=wayland` 切回原生 Wayland。缩放和 GPU 设置保持原样。
 - 沿用官方 Linux 的应用图标、窗口按钮、托盘和关闭逻辑。点击主窗口 × 或用 Ctrl+W 关闭工作区时，托盘可用就隐藏，否则最小化。原生关闭事件会请求退出。
 - 托盘菜单可重新打开窗口或退出。托盘是否显示取决于桌面环境。
 - 桌面后端通过随包 Node 加载原生模块。这个版本不提供独立 CLI 或安装命令菜单。

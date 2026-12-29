@@ -2,7 +2,7 @@
 
 [中文](README.md) | **English**
 
-This fork builds an unofficial, unsigned ARM64 AppImage from [DeepSeek Harness source](https://github.com/deepseek-ai/deepseek-harness/tree/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) for Kylin V10 ARM64. See [PKGBUILD](PKGBUILD) for the pinned revision and checksums and [the patch list](patches/README.md) for details.
+This fork builds an unofficial, unsigned ARM64 AppImage from [DeepSeek Harness source](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) for Kylin V10 ARM64. See [PKGBUILD](PKGBUILD) for the pinned revision and checksums and [the patch list](patches/README.md) for details.
 
 ## Download and launch
 
@@ -25,6 +25,7 @@ Run as a regular user. For sandbox errors, check system policy and logs first.
 
 ## Desktop behavior
 
+- On Kylin ARM64, Wayland sessions with `DISPLAY` set default to XWayland for Fcitx input. Pass `--ozone-platform=wayland` to use native Wayland. Scaling and GPU settings are unchanged.
 - The app uses upstream Linux icons, window controls, tray and close handling. When closing the workspace with × or Ctrl+W, it hides if the tray item is available and minimizes otherwise. Native window close events request a quit.
 - Use the tray menu to reopen or quit. Tray availability depends on the desktop environment.
 - The desktop Host loads native modules with the bundled Node runtime. The package omits the standalone CLI and command installation menu.

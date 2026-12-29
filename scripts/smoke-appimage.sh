@@ -47,4 +47,5 @@ if [[ ! -x "$appdir/AppRun" ]]; then
   exit 1
 fi
 
+python3 "$(dirname "${BASH_SOURCE[0]}")/test-apprun.py" "$appdir/AppRun" || exit 1
 bash "$(dirname "${BASH_SOURCE[0]}")/smoke-display.sh" "$appdir/AppRun" "$LABEL" --cwd "$appdir"
