@@ -1,6 +1,6 @@
 # 补丁
 
-按文件名顺序应用（见 `scripts/apply-patches.sh`），全部相对上游 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`（tag `dsh-v0.4.0-rc.1`）。
+按文件名顺序应用（见 `scripts/apply-patches.sh`），全部相对上游 `c66d0951286d8351e85186dc50d660ae2703ba4c`（tag `dsh-v0.4.1-alpha.1`）。
 
 组织约定：**一条改动只属于一个补丁**。每个补丁都是相对同一个基线的独立 diff，改动互不重复、
 按编号应用（顺序依赖见下）。补丁由 `git diff -- <files>` 从开发工作树生成；**一个文件可以被
@@ -69,9 +69,9 @@ hunk 一起带进来。
 
 Linux 主窗口和欢迎窗口使用上游自绘控件。上游 CLI 启动脚本依赖 app.asar，与这里的独立 Node 目录布局不兼容。
 
-## AppImage 工作区沙箱（0022）
+## AppImage 工作区沙箱
 
-`0022-appimage-workspace-write.patch` 修改 `packages/util/bwrap/src/index.ts`。在 `workspace-write` 创建私有 /tmp 后，根据当前进程的随包 Node 可执行路径，只读挂回对应的 /tmp/.mount_* 目录，让沙箱能启动 Node 并加载包内模块。不采用环境变量指定的挂载路径。只读模式和常规解包目录沿用原逻辑。
+自 0.4.1-alpha.1 起移除 0022。上游 `packages/util/bwrap/src/runtime.ts` 根据随包 Node 与模块路径，将共同的 resources 目录只读挂回工作区沙箱。测试覆盖实际加载、工作区写入、运行时只读和宿主临时文件隔离。
 
 在支持 FUSE 和 bubblewrap 的 ARM64 Linux 上用 `./scripts/test-mounted.sh ./应用.AppImage` 验证。测试使用真实挂载，检查工作区写入、只读限制和临时文件隔离。
 

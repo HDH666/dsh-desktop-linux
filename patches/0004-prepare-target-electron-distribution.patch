@@ -17,7 +17,7 @@ index ab38e47..5e1670d 100644
  import { readCuaApplication } from '../../../scripts/cua-helper/payload.ts'
 -import { downloadRuntimeNpmPackage } from '../../../scripts/primary-runtime/prepare.ts'
  import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
- 
+
  const APP_ROOT = resolve(import.meta.dirname, '..')
 @@ -54,6 +53,7 @@ const TARGET = desktopTargetPlatform(resolveDesktopBuildTarget())
  const NODE = preparedElectronExecutable(BUILD_PATHS.electron, TARGET.platform)
@@ -25,7 +25,7 @@ index ab38e47..5e1670d 100644
  const BUILD_NODE = TARGET.platform === 'win32' ? createRequire(import.meta.url)('electron') as string : NODE
 +const HOST_RUNTIME = desktopNodeRuntime(TARGET.platform, BUILD_NODE, join(RUNTIME_ROOT, 'primary-runtime'))
  const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
- 
+
  function manifestVersion(path: string, subject: string): string {
 @@ -87,7 +87,7 @@ function runPnpm(args: readonly string[]): Promise<void> {
      const userConfig = join(config, 'npmrc')
@@ -69,18 +69,18 @@ index ab38e47..5e1670d 100644
      }
    } catch (error) {
 diff --git a/apps/desktop/scripts/prepare-runtime.ts b/apps/desktop/scripts/prepare-runtime.ts
-index ca6fc08..e3a486c 100644
+index cd3df0e..2bec0b9 100644
 --- a/apps/desktop/scripts/prepare-runtime.ts
 +++ b/apps/desktop/scripts/prepare-runtime.ts
-@@ -9,6 +9,7 @@ import { downloadArtifact } from '@electron/get'
- import extractZip from 'extract-zip'
+@@ -10,6 +10,7 @@ import extractZip from 'extract-zip'
  import { readPrimaryRuntime } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
+ import { isFocusPatchSupported, patchElectronDistribution } from '../packaging/electron-focus-patch/patch.ts'
  import { desktopTargetPlatform, preparedElectronExecutable, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 +import { desktopNodeRuntime } from '../src/node-environment.ts'
  import { packagingStep } from './packaging-step.mjs'
  import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
  import { prepareDesktopCli } from './prepare-cli.ts'
-@@ -57,19 +58,25 @@ async function main(): Promise<void> {
+@@ -68,19 +69,25 @@ async function main(): Promise<void> {
    mkdirSync(RUNTIME_ROOT, { recursive: true })
    const preparePrimary = () => packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:primary-runtime',
      () => preparePrimaryRuntime({ deferSmoke: values['defer-primary-runtime-smoke'] }))
@@ -128,13 +128,13 @@ index 99e6778..21b057c 100644
 --- a/apps/desktop/tests/runtime-file-policy.spec.ts
 +++ b/apps/desktop/tests/runtime-file-policy.spec.ts
 @@ -8,8 +8,8 @@ import { runtimeFixture } from './runtime-fixture.ts'
- 
+
  const windows = { platform: 'win32' as const, arch: 'x64' }
- 
+
 -it.each(['sharp', '@img/sharp-linux-x64', 'plugin/node_modules/@img/sharp-libvips-linux-x64'])('replaces %s only in the Linux x64 payload', (path) => {
 -  expect(desktopRuntimeFileExclusion(path, { platform: 'linux', arch: 'x64' }, 'linux-x64-glibc')).toBeDefined()
 +it.each(['sharp', '@img/sharp-linux-x64', 'plugin/node_modules/@img/sharp-libvips-linux-x64'])('keeps %s for the standalone Linux Node runtime', (path) => {
 +  expect(desktopRuntimeFileExclusion(path, { platform: 'linux', arch: 'x64' }, 'linux-x64-glibc')).toBeUndefined()
    expect(desktopRuntimeFileExclusion(path, windows, 'win32-x64')).toBeUndefined()
  })
- 
+

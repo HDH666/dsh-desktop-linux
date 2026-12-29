@@ -57,8 +57,8 @@ index 8475ac1..cdefdc4 100644
 +      },
 +      resources.dsh, activeProject, {
        inspectPort: developmentHostInspectPort(development),
-       environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
-       primaryRuntime,
+       environment: {
+         ...hostEnvironment,
 diff --git a/apps/desktop/src/node-environment.ts b/apps/desktop/src/node-environment.ts
 index 63144b4..2b08e88 100644
 --- a/apps/desktop/src/node-environment.ts

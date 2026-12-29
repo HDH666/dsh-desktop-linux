@@ -2,7 +2,7 @@
 
 **中文** | [English](README.en.md)
 
-这个 Fork 从 [DeepSeek Harness 官方源码](https://github.com/deepseek-ai/deepseek-harness/tree/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) 构建非官方、未签名的 ARM64 AppImage，目标系统为银河麒麟 V10 ARM64。版本和补丁摘要见 [PKGBUILD](PKGBUILD)，适配说明见[补丁清单](patches/README.md)。
+这个 Fork 从 [DeepSeek Harness 官方源码](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) 构建非官方、未签名的 ARM64 AppImage，目标系统为银河麒麟 V10 ARM64。版本和补丁摘要见 [PKGBUILD](PKGBUILD)，适配说明见[补丁清单](patches/README.md)。
 
 ## 下载与启动
 

@@ -1,10 +1,10 @@
 # ARM64 AppImage 构建清单。保留文件名以兼容读取版本和补丁列表的脚本。
 # 构建使用官方 Git 检出，源码归档只供独立校验。
 pkgname=dsh-desktop-linux
-pkgver=0.4.0rc1
+pkgver=0.4.1alpha1
 pkgrel=1
-_tag='dsh-v0.4.0-rc.1'
-_commit='a27af8b2726eccfcbdbffc1c79b5100248bb81bc'
+_tag='dsh-v0.4.1-alpha.1'
+_commit='c66d0951286d8351e85186dc50d660ae2703ba4c'
 # GitHub 源码包的顶层目录名 = <repo>-<tag>，tag 自带的 "v" 不剥（实测 dsh-v0.2.1-alpha.2）
 _srcdirname="deepseek-harness-$_tag"
 _pnpm_version='11.28.5'
@@ -22,20 +22,18 @@ source=("$pkgname-$pkgver.tar.gz::https://github.com/deepseek-ai/deepseek-harnes
         '0009-desktop-packaging-host-runtime.patch'
         '0017-desktop-host-resources-path.patch'
         '0021-linux-omit-cli.patch'
-        '0022-appimage-workspace-write.patch'
         '0023-kylin-xwayland.patch')
-sha256sums=('062899cf60aaff507f2ad96eabfe7366598d35a40a3f689560c45a2d03ac70ae'
+sha256sums=('3379e70bfe75a80e1bce0a9b346d258f8f8c5bb63393dae81f680171e08fa993'
             'cd64cc309604a43ea8e6738eff7edf020e2ab6733b19d3853a1bfcf61cf31f6e'
             '29b0713c0f45c5091f71aae29382c2dd2d24352034fe0b515c6c417a278724b1'
             'b0fdeb8ad68f32defe0d302356aa84eb0603ee27d022d95d51daf22f9483f455'
-            '9d6f4b0c701d68ff350cbe97ae7ca1b9c723338417ac813ec90b0fb014c95968'
-            '6aadd274024cedee4b48824351a91601f756f002fca2ce682207609aebe1c67d'
+            'dc55492362fa9cb5e213f2d636e72dfca578a688402ed375e565ff3afd5cde43'
+            '941dda1bd25f06377c03eec363e64c8970161520838f3a181fbcc1c84c39bcd9'
             '3f4ac89bd73483db043906d8b8ef714388c00db7bf57ff595ec39378d5018fa0'
-            'c0ebcff445713bd091bd0d60cf1cb727958c8e1f5fc09325aec48683a3f5c0f4'
-            '8331ff3252a8a41f0785a9d2a88b14a64d20c63b44c9c9d7fbbaaf5157159976'
-            'd8fbc38fab08edb10f97fe5ea98562013036f6493c5a7e18eaa608428042b388'
+            '33280e14a4c27dc208b8515018e0448a3115721e9e1b13e6ffc0d6602b606c59'
+            '6722b328e454a0086b53e8e9dca66ef4ed322139226536ed744f7cffd9a80465'
+            'c81b6936602529e061d05c8f602f78365c8cb301c83d9385636e20d2301395b9'
             '0ddb52d7b4c2e159ea7f53c4363a7cfac75204cc8a8b1670f08f1046bffbedba'
-            '0587caa4135e5772a810aa4bc80991afaa5fa3d95d7e00f3bc1201ca021066a2'
             'a0c897a5515127280f71f542d33cb9689a05d1a3dceacce2fc722bf715b654a3')
 
 # 这两段函数也供 scripts/select-pnpm.sh 调用，探测 pnpm 的实际执行方式。

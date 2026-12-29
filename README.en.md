@@ -2,7 +2,7 @@
 
 [中文](README.md) | **English**
 
-This fork builds an unofficial, unsigned ARM64 AppImage from [DeepSeek Harness source](https://github.com/deepseek-ai/deepseek-harness/tree/a27af8b2726eccfcbdbffc1c79b5100248bb81bc) for Kylin V10 ARM64. See [PKGBUILD](PKGBUILD) for the pinned revision and checksums and [the patch list](patches/README.md) for details.
+This fork builds an unofficial, unsigned ARM64 AppImage from [DeepSeek Harness source](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) for Kylin V10 ARM64. See [PKGBUILD](PKGBUILD) for the pinned revision and checksums and [the patch list](patches/README.md) for details.
 
 ## Download and launch
 
