@@ -66,7 +66,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ". | map(select(.ref == \"refs/tags/$tag\")) | length")" = 0
           cd "$RUNNER_TEMP/dist"
           export GH_REPO="$GITHUB_REPOSITORY"
-          gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+          gh release create "$tag" --draft --prerelease --generate-notes --target "$GITHUB_SHA" \
             --title "DSH $VERSION · Linux ARM64 · r$REVISION" \
             --notes "非官方未签名 AppImage。下载两个附件后用 sha256sum -c SHA256SUMS 校验。 [构建记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)" \
             "DSH-$VERSION-arm64.AppImage" SHA256SUMS

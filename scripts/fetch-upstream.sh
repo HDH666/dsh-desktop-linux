@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # clone + checkout 上游 monorepo 到 ./upstream
 #
-#   ./scripts/fetch-upstream.sh                     # PKGBUILD 里的 _tag，--depth 1，并校验 _commit
+#   ./scripts/fetch-upstream.sh                     # build.conf 里的 _tag，--depth 1，并校验 _commit
 #   ./scripts/fetch-upstream.sh master              # 指定分支（不校验 _commit）
 #   ./scripts/fetch-upstream.sh v0.2.0-rc.1         # 指定 tag
 #   ./scripts/fetch-upstream.sh --commit <sha> <ref>  # 指定 ref 并校验 HEAD == <sha>
@@ -44,21 +44,21 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-mapfile -t _pkg_vals < <(bash -c 'source "$1"; printf "%s\n%s\n" "${_tag:-}" "${_commit:-}"' _ "$ROOT/PKGBUILD" 2>/dev/null || true)
+mapfile -t _pkg_vals < <(bash -c 'source "$1"; printf "%s\n%s\n" "${_tag:-}" "${_commit:-}"' _ "$ROOT/build.conf" 2>/dev/null || true)
 PKG_TAG="${_pkg_vals[0]:-}"
 PKG_COMMIT="${_pkg_vals[1]:-}"
 
-# patches/ 里每个 diff 都是相对 PKGBUILD 里 _tag 那个 commit 的，对着 master 打补丁会直接
+# patches/ 里每个 diff 都是相对 build.conf 里 _tag 那个 commit 的，对着 master 打补丁会直接
 # 失败。默认取 _tag 而不是 master，与 CI 用同一个真源，不在这里再写死一遍。
 if [[ -z "$REF" ]]; then
   REF="$PKG_TAG"
   if [[ -z "$REF" ]]; then
-    echo "从 PKGBUILD 读不到 _tag；请显式传入 ref，例如：$0 master" >&2
+    echo "从 build.conf 读不到 _tag；请显式传入 ref，例如：$0 master" >&2
     exit 1
   fi
 fi
 
-# 未显式传 --commit 时，只要拉的就是 PKGBUILD 锁定的 _tag，就自动用 _commit 兜底校验，
+# 未显式传 --commit 时，只要拉的就是 build.conf 锁定的 _tag，就自动用 _commit 兜底校验，
 # 防止上游 tag 被悄悄移动。
 if (( HAS_COMMIT_ARG == 0 )) && [[ -n "$PKG_TAG" && "$REF" == "$PKG_TAG" ]]; then
   EXPECTED_COMMIT="$PKG_COMMIT"

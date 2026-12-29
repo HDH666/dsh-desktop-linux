@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 轻量静态检查与上游补丁双路线校验。
 #
-#   ./scripts/check-static.sh                       # 离线静态检查（语法 / PKGBUILD / 补丁登记 / 文档 / Workflow / ShellCheck）
+#   ./scripts/check-static.sh                       # 离线静态检查（语法 / build.conf / 补丁登记 / 文档 / Workflow / ShellCheck）
 #   ./scripts/check-static.sh --with-upstream       # 在离线检查之外，追加上游双路线试打与远端源码包 sha256 校验
 #   ./scripts/check-static.sh --upstream-only       # 仅运行上游双路线试打与源码包校验（供 CI 拆分步骤）
 #   ./scripts/check-static.sh --require-shellcheck  # 缺少 shellcheck 时直接判失败（默认跳过）
@@ -23,7 +23,7 @@ usage() {
 
 选项：
   --with-upstream       除离线静态检查外，拉取（或复用）干净上游树做双路线试打，
-                        并校验 PKGBUILD source[0] 远端源码包 sha256 与顶层目录名
+                        并校验 build.conf source[0] 远端源码包 sha256 与顶层目录名
   --upstream-only       仅运行上游双路线试打与源码包校验（供 CI 独立步骤调用）
   --require-shellcheck  缺少 shellcheck 时判失败（默认跳过）
   -h, --help            显示此帮助信息
@@ -94,8 +94,8 @@ consume_report() {
   done < "$report_file"
 }
 
-# 读取 PKGBUILD 核心元数据到 NUL 分隔流，供多个检查复用。
-read_pkgbuild_stream() {
+# 读取 build.conf 核心元数据到 NUL 分隔流，供多个检查复用。
+read_manifest_stream() {
   bash -c '
     set -euo pipefail
     source "$1" >/dev/null 2>&1
@@ -104,14 +104,14 @@ read_pkgbuild_stream() {
     printf "_pnpm_version\t%s\0" "${_pnpm_version:-}"
     for x in "${source[@]-}"; do printf "source\t%s\0" "$x"; done
     for x in "${sha256sums[@]-}"; do printf "sha256sums\t%s\0" "$x"; done
-  ' _ "$ROOT/PKGBUILD"
+  ' _ "$ROOT/build.conf"
 }
 
 check_shell_and_shellcheck() {
   echo "== 1. Shell 语法、权限与 ShellCheck =="
   shopt -s nullglob
   local scripts=("$ROOT"/scripts/*.sh)
-  local targets=("$ROOT/PKGBUILD" "${scripts[@]}")
+  local targets=("$ROOT/build.conf" "${scripts[@]}")
   local f rel err_out syntax_bad=0 perm_bad=0 shebang_bad=0
 
   if (( ${#scripts[@]} == 0 )); then
@@ -172,10 +172,10 @@ check_shell_and_shellcheck() {
 }
 
 check_offline_python() {
-  local pkg_stream="$WORK_DIR/pkgbuild.nul"
+  local pkg_stream="$WORK_DIR/manifest.nul"
   local report_file="$WORK_DIR/offline.report"
-  if ! read_pkgbuild_stream > "$pkg_stream"; then
-    bad "无法在干净 bash 子 shell 中 source PKGBUILD"
+  if ! read_manifest_stream > "$pkg_stream"; then
+    bad "无法在干净 bash 子 shell 中 source build.conf"
     return
   fi
 
@@ -193,8 +193,8 @@ check_offline_python() {
 check_upstream_dual_route_and_tarball() {
   echo "== 7. 上游基线双路线试打与远端源码包校验 =="
   local pkg_stream="$WORK_DIR/upstream-pkg.nul"
-  if ! read_pkgbuild_stream > "$pkg_stream"; then
-    bad "无法读取 PKGBUILD 元数据"
+  if ! read_manifest_stream > "$pkg_stream"; then
+    bad "无法读取 build.conf 元数据"
     return
   fi
 
@@ -233,7 +233,7 @@ check_upstream_dual_route_and_tarball() {
       upstream_src="$ROOT/upstream"
       ok "复用本地 upstream HEAD（${pkg_commit:0:8}，只读 git archive 不改动工作树）"
     else
-      info "本地 upstream HEAD (${local_head:-未知}) != PKGBUILD _commit (${pkg_commit:0:8})，改为临时目录克隆"
+      info "本地 upstream HEAD (${local_head:-未知}) != build.conf _commit (${pkg_commit:0:8})，改为临时目录克隆"
     fi
   fi
 
@@ -256,7 +256,7 @@ check_upstream_dual_route_and_tarball() {
         ok "临时克隆基线校验通过：$pkg_tag == ${pkg_commit:0:8}"
         upstream_src="$repo"
       else
-        bad "上游 $pkg_tag 的 HEAD (${cloned_head:-空}) 与 PKGBUILD _commit ($pkg_commit) 不一致"
+        bad "上游 $pkg_tag 的 HEAD (${cloned_head:-空}) 与 build.conf _commit ($pkg_commit) 不一致"
       fi
     fi
   fi
@@ -300,7 +300,7 @@ check_upstream_dual_route_and_tarball() {
         fi
       done
       if (( gnu_patch_ok )); then
-        ok "路线 2（patch -Np1）按 PKGBUILD 顺序应用全部 ${#pkg_patches[@]} 个补丁成功"
+        ok "路线 2（patch -Np1）按 build.conf 顺序应用全部 ${#pkg_patches[@]} 个补丁成功"
       fi
 
       if (( git_apply_ok && gnu_patch_ok )); then
@@ -315,20 +315,20 @@ check_upstream_dual_route_and_tarball() {
     fi
   fi
 
-  # B2：校核 PKGBUILD source[0] 远端源码包 sha256 与顶层目录名
+  # B2：校核 build.conf source[0] 远端源码包 sha256 与顶层目录名
   info "正在下载并校验源码包：$pkg_url"
   local tarball="$w/source.tar.gz"
   if ! curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 "$pkg_url" -o "$tarball"; then
-    bad "下载 PKGBUILD source[0] 源码包失败：$pkg_url"
+    bad "下载 build.conf source[0] 源码包失败：$pkg_url"
     return
   fi
 
   local got_sha256
   got_sha256="$(sha256sum "$tarball" | awk '{print $1}')"
   if [[ "$got_sha256" == "$pkg_sha256" ]]; then
-    ok "PKGBUILD source[0] 远端源码包 sha256 一致（${got_sha256:0:12}…）"
+    ok "build.conf source[0] 远端源码包 sha256 一致（${got_sha256:0:12}…）"
   else
-    bad "PKGBUILD source[0] 源码包 sha256 不一致：期望 $pkg_sha256 实际 $got_sha256"
+    bad "build.conf source[0] 源码包 sha256 不一致：期望 $pkg_sha256 实际 $got_sha256"
   fi
 
   local first_member

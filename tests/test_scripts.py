@@ -17,7 +17,7 @@ class ScriptTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.upstream = self.root / "upstream"
         shutil.copytree(ROOT / "scripts", self.root / "scripts")
-        for name in ("PKGBUILD", "patches"):
+        for name in ("build.conf", "patches"):
             (self.root / name).symlink_to(ROOT / name)
 
     def call(self, *args, success=True, **env):
@@ -120,7 +120,7 @@ touch "$SMOKE_OUT/seen" """)
     def test_verify_modes(self):
         out = self.upstream / "apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts"
         out.mkdir(parents=True)
-        version = self.call("bash", "-c", 'source PKGBUILD && echo "${_tag#dsh-v}"').strip()
+        version = self.call("bash", "-c", 'source build.conf && echo "${_tag#dsh-v}"').strip()
         image = out / f"DSH-{version}-arm64.AppImage"
         def verify():
             return self.call("scripts/verify.sh", success=False)
@@ -128,7 +128,7 @@ touch "$SMOKE_OUT/seen" """)
         image.touch()
         self.assertIn("必须是非空普通文件", verify())
         image.unlink()
-        image.symlink_to(ROOT / "PKGBUILD")
+        image.symlink_to(ROOT / "build.conf")
         self.assertIn("必须是非空普通文件", verify())
         for name in ("other.AppImage", "other.rpm", "other.deb"):
             extra = out / name

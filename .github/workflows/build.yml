@@ -38,7 +38,7 @@ jobs:
         run: |
           package=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && git diff --quiet HEAD^1 HEAD -- \
-            PKGBUILD patches/ scripts/ .github/workflows/build.yml ':!patches/README.md'; then
+            build.conf patches/ scripts/ .github/workflows/build.yml ':!patches/README.md'; then
             package=false
           fi
           echo "package=$package" >> "$GITHUB_OUTPUT"

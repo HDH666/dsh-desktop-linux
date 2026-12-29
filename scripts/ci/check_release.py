@@ -8,7 +8,7 @@ from release import pkgver_from_tag
 
 
 def check(folder, tree):
-    tag = re.search(r"^_tag='([^']+)'$", Path("PKGBUILD").read_text(), re.M)
+    tag = re.search(r"^_tag='([^']+)'$", Path("build.conf").read_text(), re.M)
     if not tag:
         raise ValueError("缺少官方版本")
     pkgver_from_tag(tag[1])

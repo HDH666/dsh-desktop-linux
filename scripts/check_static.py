@@ -46,8 +46,8 @@ def sha256_file(path):
 
 
 def check_package(scalars, sources, sha256sums):
-    # == 2. PKGBUILD 元数据与校验和 ==
-    print("HEAD\t== 2. PKGBUILD 元数据与 source/sha256sums ==")
+    # == 2. build.conf 元数据与校验和 ==
+    print("HEAD\t== 2. build.conf 元数据与 source/sha256sums ==")
 
     meta_errors = []
     pkgname = scalars.get("pkgname", "")
@@ -78,9 +78,9 @@ def check_package(scalars, sources, sha256sums):
         meta_errors.append(f"_srcdirname ({_srcdirname!r}) 应为 {f'deepseek-harness-{_tag}'!r}")
     if meta_errors:
         for err in meta_errors:
-            emit("FAIL", f"PKGBUILD 元数据：{err}")
+            emit("FAIL", f"build.conf 元数据：{err}")
     else:
-        emit("PASS", f"PKGBUILD 元数据与版本推导一致（{pkgname} {pkgver}-{pkgrel}，{_tag} @ {_commit[:8]}）")
+        emit("PASS", f"build.conf 元数据与版本推导一致（{pkgname} {pkgver}-{pkgrel}，{_tag} @ {_commit[:8]}）")
 
     # source 与 sha256sums
     src_errors = []
@@ -122,15 +122,15 @@ def check_package(scalars, sources, sha256sums):
         missing_in_pkg = [p for p in disk_patches if p not in pkg_patches]
         extra_in_pkg = [p for p in pkg_patches if p not in disk_patches]
         if missing_in_pkg or extra_in_pkg:
-            src_errors.append(f"PKGBUILD 补丁清单与 patches/ 不一致（漏列={missing_in_pkg}, 多余={extra_in_pkg}）")
+            src_errors.append(f"build.conf 补丁清单与 patches/ 不一致（漏列={missing_in_pkg}, 多余={extra_in_pkg}）")
         else:
-            src_errors.append("PKGBUILD 补丁顺序与 patches/ 排序顺序不一致")
+            src_errors.append("build.conf 补丁顺序与 patches/ 排序顺序不一致")
 
     if src_errors:
         for err in src_errors:
-            emit("FAIL", f"PKGBUILD source/sha256：{err}")
+            emit("FAIL", f"build.conf source/sha256：{err}")
     else:
-        emit("PASS", f"PKGBUILD source 与 sha256sums 强一致（1 源码包 + {len(pkg_patches)} 补丁）")
+        emit("PASS", f"build.conf source 与 sha256sums 强一致（1 源码包 + {len(pkg_patches)} 补丁）")
     return disk_patches
 
 
@@ -196,9 +196,9 @@ def check_patches(disk_patches, _tag, _commit):
     else:
         short_sha, readme_tag = m_base.groups()
         if readme_tag != _tag:
-            patch_errors.append(f"patches/README.md 基线 tag ({readme_tag!r}) 与 PKGBUILD _tag ({_tag!r}) 不一致")
+            patch_errors.append(f"patches/README.md 基线 tag ({readme_tag!r}) 与 build.conf _tag ({_tag!r}) 不一致")
         if not _commit.startswith(short_sha):
-            patch_errors.append(f"patches/README.md 基线提交 ({short_sha!r}) 不是 PKGBUILD _commit ({_commit!r}) 前缀")
+            patch_errors.append(f"patches/README.md 基线提交 ({short_sha!r}) 不是 build.conf _commit ({_commit!r}) 前缀")
 
     if patch_errors:
         for err in patch_errors:
@@ -265,8 +265,6 @@ def check_documents():
                     continue
                 link_count += 1
                 resolved = os.path.normpath(os.path.join(base_dir, path_only))
-                if (rel_md, resolved) == ("AGENTS.md", "pkgbuild"):
-                    continue
                 if resolved.startswith(".."):
                     link_errors.append(f"{rel_md}:{lineno} 链接越出仓库根：{target!r}")
                     continue

@@ -1,6 +1,5 @@
 """离线测试 CI 的版本、文件名、摘要规则和两条构建路径的 pnpm 选择。"""
 import os
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -17,7 +16,7 @@ class PackagingTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.env = dict(os.environ, HOME=tmp.name, GITHUB_EVENT_NAME="workflow_dispatch", INPUT_REF="")
-        (self.root / "PKGBUILD").write_text(
+        (self.root / "build.conf").write_text(
             "pkgname=dsh-desktop-linux\npkgver=1.2.3rc4\npkgrel=2\n"
             "_tag=dsh-v1.2.3-rc.4\n_commit=" + "a" * 40 + "\n_pnpm_version=11.2.3\n"
         )
@@ -78,7 +77,7 @@ class PackagingTests(unittest.TestCase):
         import hashlib
         folder = self.root / "dist"
         folder.mkdir()
-        (self.root / "PKGBUILD").write_text("_tag='dsh-v1.2.3-rc.4'\n")
+        (self.root / "build.conf").write_text("_tag='dsh-v1.2.3-rc.4'\n")
         image = folder / "DSH-1.2.3-rc.4-arm64.AppImage"
         image.write_bytes(b"test")
         tree = "a" * 40
@@ -148,10 +147,8 @@ await import(process.argv[4])
                             f'exit {code}\n')
             path.chmod(0o755)
         self.env["PATH"] = f"{system.parent}:{os.environ['PATH']}"
-        shutil.copy2(ROOT / "PKGBUILD", self.root)
-        for command in ('source "$1"; echo "$PNPM"', 'source ./PKGBUILD; _dsh_select_pnpm'):
-            output = self.call("bash", "-euc", command, "_", ROOT / "scripts/select-pnpm.sh")
-            self.assertEqual(output.strip(), str(fallback))
+        output = self.call("bash", "-euc", 'source "$1"; echo "$PNPM"', "_", ROOT / "scripts/select-pnpm.sh")
+        self.assertEqual(output.strip(), str(fallback))
         fallback.unlink()
         self.call("bash", "-ec", 'source "$1"', "_", ROOT / "scripts/select-pnpm.sh", success=False)
 

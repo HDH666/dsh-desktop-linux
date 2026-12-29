@@ -2,11 +2,11 @@
 
 [中文](README.md) | **English**
 
-This fork builds an unofficial, unsigned ARM64 AppImage from [DeepSeek Harness source](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) for Kylin V10 ARM64. See [PKGBUILD](PKGBUILD) for the pinned revision and checksums and [the patch list](patches/README.md) for details.
+This fork builds an unofficial, unsigned ARM64 AppImage from [DeepSeek Harness source](https://github.com/deepseek-ai/deepseek-harness/tree/c66d0951286d8351e85186dc50d660ae2703ba4c) for Kylin V10 ARM64. See [build.conf](build.conf) for the pinned revision and checksums and [the patch list](patches/README.md) for details.
 
 ## Download and launch
 
-Select a successful build for the desired commit in [GitHub Actions](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml). Extract the `DSH-arm64` artifact into its own directory. Run the following commands there. Stop if verification fails.
+Download the `.AppImage` and `SHA256SUMS` from the same [release](https://github.com/HDH666/dsh-desktop-linux/releases). Quit the old version from the tray before upgrading. Put both files in an empty folder and run these commands as a regular user.
 
 ```bash
 sha256sum -c SHA256SUMS &&
@@ -32,7 +32,7 @@ Run as a regular user. For sandbox errors, check system policy and logs first.
 
 ## Build
 
-PRs to master run **检查与构建** (check and build). Docs-only and test-only changes skip packaging. Merging triggers no rebuild. Run **发布** (release) manually with the successful build run ID. It only verifies by default. Confirm publication to create a prerelease using the same repository artifact matching the master tree. If it expires, run **检查与构建** on master. Example filename is `DSH-0.4.1-alpha.1-arm64.AppImage`.
+[Check and build](https://github.com/HDH666/dsh-desktop-linux/actions/workflows/build.yml) runs on PRs. Test builds are available as `DSH-arm64` artifacts. For releases, manually select a successful build matching the master tree. Verification is the default.
 
 Local builds require a fresh checkout on native Linux aarch64, official Node 24.22.3 or a later 24.x release, pnpm 11.28.5, Git, Python 3, PyYAML and binutils.
 
